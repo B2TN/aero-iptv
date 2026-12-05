@@ -412,7 +412,11 @@ class _SubtitleDelayState extends State<_SubtitleDelay> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final seconds = _delay.inMilliseconds / Duration.millisecondsPerSecond;
-    final value = '${seconds > 0 ? '+' : ''}${seconds.toStringAsFixed(1)} s';
+    // Virgule décimale, sauf en anglais.
+    final number = seconds.toStringAsFixed(1);
+    final value =
+        '${seconds > 0 ? '+' : ''}'
+        '${l10n.localeName == 'en' ? number : number.replaceAll('.', ',')} s';
     return Center(
       child: SizedBox(
         width: 620,

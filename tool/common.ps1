@@ -42,7 +42,8 @@ function Use-Workshop {
     if ($ProjectRoot -notmatch '\\OneDrive') { return }
     $workshop = if ($env:AERO_WORKSHOP) { $env:AERO_WORKSHOP } else { Join-Path $env:PUBLIC 'aero_iptv_atelier' }
     robocopy $ProjectRoot $workshop /MIR /R:1 /W:1 /NFL /NDL /NJH /NJS /NP `
-        /XD build .dart_tool .gradle .kotlin ephemeral dist .git /XF '*.g.dart' | Out-Null
+        /XD build .dart_tool .gradle .kotlin ephemeral dist .git `
+        /XF '*.g.dart' .flutter-plugins .flutter-plugins-dependencies | Out-Null
     # Robocopy ne signale une erreur qu'à partir du code 8.
     if ($LASTEXITCODE -ge 8) { throw "Copie vers $workshop impossible (code $LASTEXITCODE)" }
     # Robocopy recopie aussi la lecture seule des dossiers.
