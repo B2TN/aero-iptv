@@ -1,8 +1,8 @@
 ﻿# Environnement commun aux scripts de build.
 #
-# Chaque outil est cherché dans l'environnement, puis dans le dossier aero_outils
-# du profil : les scripts fonctionnent ainsi sur ce poste comme sur une machine
-# configurée autrement.
+# Chaque outil est cherché dans l'environnement, puis dans le dossier d'outils :
+# celui de AERO_TOOLS, sinon aero_outils dans le profil. Les scripts
+# fonctionnent ainsi sur ce poste comme sur une machine configurée autrement.
 
 $ErrorActionPreference = 'Stop'
 
@@ -11,7 +11,7 @@ $script:AppDir = Join-Path $ProjectRoot 'app'
 $script:DistDir = Join-Path $ProjectRoot 'dist'
 $script:SecretsFile = Join-Path $ProjectRoot 'config\secrets.json'
 
-$script:ToolsDir = Join-Path $env:USERPROFILE 'aero_outils'
+$script:ToolsDir = if ($env:AERO_TOOLS) { $env:AERO_TOOLS } else { Join-Path $env:USERPROFILE 'aero_outils' }
 
 if (-not (Get-Command flutter -ErrorAction SilentlyContinue)) {
     $env:Path = "$(Join-Path $ToolsDir 'flutter\bin');$env:Path"
