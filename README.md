@@ -67,9 +67,11 @@ What changes from one version to the next is on the [releases page](https://gith
 
 ## Subtitles your way
 
-- **Subtitles from the video itself**: the app downloads none.
+- **Subtitles from the video itself**, in any of its languages.
+- **Search for subtitles** from the player, on OpenSubtitles and Addic7ed, with no account and no key. The search opens over the paused video, filled in with the title, season and episode, in the app's language; you can change any of them. The subtitles made for your video's frame rate come first, and the one you choose is kept for that movie or episode.
+- **Synced automatically**: subtitles written for another frame rate are rescaled, and when the video has a text subtitle track in any language, the downloaded subtitles are lined up with it. You can still move them earlier or later by tenths of a second.
 - **Their appearance**: size, font, color, edge, background, opacity and position, with a live preview.
-- **Translated subtitles** in the language of your choice, with a free [DeepL](https://www.deepl.com/your-account/keys) key entered in **Settings**, **Subtitles**. Subtitles drawn as images (PGS, VobSub) contain no text to translate.
+- **Translated subtitles** in the language of your choice, with a free [DeepL](https://www.deepl.com/your-account/keys) key entered in **Settings**, **Subtitles**. If a translation fails, for example when the DeepL quota is reached, the subtitle search opens by itself. Subtitles drawn as images (PGS, VobSub) contain no text to translate.
 
 ## Your catalog stays up to date
 
@@ -190,6 +192,7 @@ Feedback is public: **never post your username, password or playlist address.**
 - To know your country, the app asks [country.is](https://country.is) once which country your IP address is in, and keeps only the country code. You can also pick the country in **Settings**.
 - To find the intro and the end credits of an episode, it asks [TheIntroDB](https://theintrodb.org), [IntroDB](https://introdb.app) and [TVmaze](https://www.tvmaze.com). They only receive the series title, its public IDs, and the season and episode numbers.
 - To list the upcoming episodes of a series, and to describe episodes that TMDB doesn't, it asks TVmaze with the series title only.
+- When you search for subtitles, it asks Stremio's public OpenSubtitles add-on and Cinemeta catalog, and Gestdown for Addic7ed, with the title, year, season and episode numbers or the IMDb ID. TMDB may receive the title and year to find that ID.
 
 ## Content and rights
 
