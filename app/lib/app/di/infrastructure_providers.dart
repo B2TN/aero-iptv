@@ -9,6 +9,7 @@ import 'package:iptv_domain/iptv_domain.dart';
 import '../../design_system/components/poster_image.dart';
 import '../platform/api_key_store.dart';
 import '../platform/device_profile.dart';
+import '../platform/saved_subtitles.dart';
 import '../platform/screen_awake.dart';
 import '../platform/web_page.dart';
 
@@ -39,6 +40,13 @@ final screenAwakeProvider = Provider<ScreenAwake>((ref) => keepScreenAwake);
 final physicalKeyboardProvider = Provider<bool>(
   (ref) => Platform.isWindows || Platform.isLinux || Platform.isMacOS,
 );
+
+/// Sous-titres téléchargés, gardés par contenu. Rien n'est gardé sans
+/// dossier, dans les tests.
+final savedSubtitlesProvider = Provider<SavedSubtitles>(
+  (ref) => SavedSubtitles(null),
+);
+
 final posterCacheProvider = Provider<PosterCache>(
   (ref) => throw StateError('Cache non injecté.'),
 );

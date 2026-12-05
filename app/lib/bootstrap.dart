@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'app/platform/saved_subtitles.dart';
 import 'dart:io';
 
 import 'package:flutter/widgets.dart';
@@ -52,6 +53,9 @@ Future<Widget> bootstrap({
   final container = ProviderContainer(
     overrides: [
       databaseProvider.overrideWithValue(database),
+      savedSubtitlesProvider.overrideWithValue(
+        SavedSubtitles(Directory(p.join(directory.path, 'subtitles'))),
+      ),
       deviceProfileProvider.overrideWithValue(profile),
       credentialStoreProvider.overrideWithValue(
         createCredentialStore(Directory(p.join(directory.path, 'vault'))),

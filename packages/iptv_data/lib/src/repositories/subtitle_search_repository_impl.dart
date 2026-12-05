@@ -68,8 +68,8 @@ final class SubtitleSearchRepositoryImpl implements SubtitleSearchRepository {
     SubtitleSource.addic7ed => _gestdown.download(result),
   };
 
-  /// D'abord TMDB, qui connaît l'identifiant exact du titre ; sinon une
-  /// recherche par nom dans Cinemeta.
+  /// D'abord TMDB, qui connaît l'identifiant exact du titre et le retrouve
+  /// même sous son nom traduit ; sinon une recherche par nom dans Cinemeta.
   Future<String?> _imdbFor(SubtitleQuery query) async {
     final key =
         '${query.isEpisode}|${query.tmdbId}|'
@@ -77,13 +77,14 @@ final class SubtitleSearchRepositoryImpl implements SubtitleSearchRepository {
     if (_imdbIds.containsKey(key)) return _imdbIds[key];
     String? found;
     final tmdb = _tmdb;
-    final tmdbId = int.tryParse(query.tmdbId ?? '');
-    if (tmdb != null && tmdbId != null && tmdbId > 0) {
+    final kind = query.isEpisode ? ContentKind.series : ContentKind.movie;
+    if (tmdb != null) {
       try {
-        found = await tmdb.imdbId(
-          query.isEpisode ? ContentKind.series : ContentKind.movie,
-          tmdbId,
-        );
+        final known = int.tryParse(query.tmdbId ?? '');
+        final tmdbId = known != null && known > 0
+            ? known
+            : await tmdb.findId(kind, query.title, year: query.year);
+        if (tmdbId != null) found = await tmdb.imdbId(kind, tmdbId);
       } on Failure {
         // Cinemeta prend le relais.
       }

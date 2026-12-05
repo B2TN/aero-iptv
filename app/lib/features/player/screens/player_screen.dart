@@ -9,6 +9,7 @@ import 'package:iptv_domain/iptv_domain.dart';
 
 import '../../../app/app_state.dart';
 import '../../../app/daily_sync.dart';
+import '../../../app/di/infrastructure_providers.dart';
 import '../../../app/di/repository_providers.dart';
 import '../../../app/platform/external_player.dart';
 import '../../../app/platform/window_fullscreen.dart';
@@ -27,9 +28,17 @@ import '../../../l10n/language_names.dart';
 import '../playback_time.dart';
 import '../player_target.dart';
 import '../widgets/episode_picker.dart';
+import '../widgets/subtitle_search_sheet.dart';
 
 const Duration _overlayDuration = Duration(seconds: 5);
 const Duration _noticeDuration = Duration(seconds: 4);
+
+/// Statut de DeepL quand le quota de la clé est atteint.
+const int _deeplQuotaStatus = 456;
+
+/// Attente avant de recharger un sous-titre gardé : la session choisit
+/// d'abord les pistes du flux, à l'arrivée des pistes.
+const Duration _restoreDelay = Duration(milliseconds: 800);
 const Duration _seekStep = Duration(seconds: 30);
 
 /// Attente avant d'appliquer un saut : plusieurs appuis n'en font qu'un.
@@ -83,8 +92,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   late final PlaybackSession _session = PlaybackSession(
     engine: _engine,
     progress: ref.read(watchProgressRepositoryProvider),
-    onSubtitleFailure: (_) {
-      if (mounted) _showNotice(context.l10n.playerSubtitlesFailed);
+    onSubtitleFailure: (failure) {
+      if (mounted) unawaited(_onTranslationFailed(failure));
     },
   );
   final FocusNode _rootNode = FocusNode(debugLabel: 'Player');
@@ -110,6 +119,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   Timer? _seekTimer;
   Timer? _retryTimer;
   PlaybackState _state = const PlaybackState();
+
+  /// Un sous-titre téléchargé s'affiche, avec ce décalage.
+  bool _externalSubtitle = false;
+  Duration _subtitleDelay = Duration.zero;
+
+  /// Le sous-titre gardé de la lecture précédente a été recherché.
+  bool _subtitleRestored = false;
+  bool _searchOpen = false;
 
   /// Position visée, affichée tant que le moteur ne l'a pas rejointe.
   Duration? _seekTarget;
@@ -266,6 +283,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
         target != null &&
         (state.position - target).abs() < _seekTolerance;
     if (reached) _seekTimer?.cancel();
+    if (!_subtitleRestored && state.tracksReady) {
+      _subtitleRestored = true;
+      unawaited(_restoreSubtitle());
+    }
     setState(() {
       _state = state;
       if (reached) _seekTarget = null;
@@ -695,29 +716,152 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     if (choice != null) await _engine.selectAudio(tracks[choice]);
   }
 
+  /// Pistes du flux, puis « Traduire » s'il y a une clé DeepL et du texte à
+  /// traduire, et toujours « Rechercher des sous-titres ». Un sous-titre
+  /// téléchargé ajoute le réglage de son décalage.
   Future<void> _chooseSubtitles() async {
     final tracks = _state.subtitleTracks;
     final l10n = context.l10n;
-    // Sans clé de traduction, l'option n'est pas proposée.
-    final canTranslate = ref.read(subtitleTranslatorProvider) != null;
+    final canTranslate =
+        ref.read(subtitleTranslatorProvider) != null && _session.hasTextTracks;
+    final choices = <(String, Future<void> Function())>[
+      (l10n.playerSubtitlesOff, () => _selectTrack(null)),
+      for (final (index, track) in tracks.indexed)
+        (
+          _trackLabel(l10n.playerTrack(index + 1), track),
+          () => _selectTrack(track),
+        ),
+      if (canTranslate) (l10n.playerSubtitlesTranslate, _translateSubtitles),
+      (l10n.playerSubtitlesSearch, () => _openSubtitleSearch()),
+      if (_externalSubtitle) (l10n.playerSubtitlesDelay, _adjustDelay),
+    ];
     final choice = await showAeroMenu(
       context,
       title: l10n.playerSubtitles,
-      options: [
-        l10n.playerSubtitlesOff,
-        for (final (index, track) in tracks.indexed)
-          _trackLabel(l10n.playerTrack(index + 1), track),
-        if (canTranslate) l10n.playerSubtitlesTranslate,
-      ],
+      options: [for (final (label, _) in choices) label],
     );
     if (choice == null) return;
-    if (choice == tracks.length + 1) {
-      await _translateSubtitles();
-      return;
-    }
-    _session.stopSubtitleTranslation();
-    await _engine.selectSubtitle(choice == 0 ? null : tracks[choice - 1]);
+    await choices[choice].$2();
   }
+
+  /// Une piste du flux, ou aucune : le sous-titre téléchargé est oublié.
+  Future<void> _selectTrack(MediaTrack? track) async {
+    _session.stopSubtitleTranslation();
+    if (_externalSubtitle) {
+      _externalSubtitle = false;
+      unawaited(
+        ref.read(savedSubtitlesProvider).forget(widget.target.item.contentKey),
+      );
+    }
+    await _engine.selectSubtitle(track);
+  }
+
+  /// La traduction a échoué, quota DeepL atteint par exemple : la recherche
+  /// de sous-titres s'ouvre d'elle-même, en disant pourquoi.
+  Future<void> _onTranslationFailed(Failure failure) async {
+    final l10n = context.l10n;
+    final quota =
+        failure is RateLimitFailure ||
+        (failure is ServerFailure && failure.status == _deeplQuotaStatus);
+    await _openSubtitleSearch(
+      reason: quota
+          ? l10n.subtitleSearchQuota
+          : l10n.subtitleSearchTranslateFailed,
+    );
+  }
+
+  /// Ouvre la recherche par-dessus la lecture, en pause, puis reprend.
+  Future<void> _openSubtitleSearch({String? reason}) async {
+    if (_searchOpen) return;
+    _searchOpen = true;
+    final wasPlaying = _state.status == PlaybackStatus.playing;
+    final item = widget.target.item;
+    try {
+      await _engine.pause();
+      String? tmdbId;
+      if (item.season != null) {
+        try {
+          tmdbId = await ref
+              .read(catalogRepositoryProvider)
+              .tmdbIdOfEpisode(item.sourceId, item.contentKey);
+        } on Failure {
+          tmdbId = null;
+        }
+      }
+      final fps = await ref.read(videoFrameRateProvider)(_engine);
+      if (!mounted) return;
+      final applied = await showSubtitleSearch(
+        context,
+        query: SubtitleQuery(
+          title: item.title,
+          language: ref.read(settingsProvider).languageCode,
+          year: item.year,
+          season: item.season,
+          episode: item.episode,
+          tmdbId: tmdbId,
+        ),
+        videoFps: fps,
+        reason: reason,
+        apply: _applyDownloaded,
+      );
+      if (applied != null && mounted) {
+        _showNotice(context.l10n.playerSubtitlesLoaded);
+      }
+    } finally {
+      _searchOpen = false;
+      if (wasPlaying && mounted) await _engine.play();
+    }
+  }
+
+  /// Garde le sous-titre choisi pour ce contenu, puis l'affiche.
+  Future<void> _applyDownloaded(SubtitleResult result, String subtitle) async {
+    final contentKey = widget.target.item.contentKey;
+    final path =
+        await ref.read(savedSubtitlesProvider).save(contentKey, subtitle) ??
+        await _temporarySubtitle(subtitle);
+    _session.stopSubtitleTranslation();
+    await _engine.loadSubtitleFile(path);
+    await _engine.setSubtitleDelay(Duration.zero);
+    _externalSubtitle = true;
+    _subtitleDelay = Duration.zero;
+  }
+
+  Future<String> _temporarySubtitle(String subtitle) async {
+    final file = File(
+      '${Directory.systemTemp.path}/aero_subtitle_${identityHashCode(this)}.srt',
+    );
+    await file.writeAsString(subtitle);
+    return file.path;
+  }
+
+  /// Le sous-titre choisi à la lecture précédente revient, avec son décalage.
+  /// Il passe après le choix automatique des pistes du flux.
+  Future<void> _restoreSubtitle() async {
+    await Future<void>.delayed(_restoreDelay);
+    final saved = await ref
+        .read(savedSubtitlesProvider)
+        .load(widget.target.item.contentKey);
+    if (saved == null || !mounted) return;
+    _session.stopSubtitleTranslation();
+    await _engine.loadSubtitleFile(saved.path);
+    await _engine.setSubtitleDelay(saved.delay);
+    _externalSubtitle = true;
+    _subtitleDelay = saved.delay;
+  }
+
+  Future<void> _adjustDelay() => showSubtitleDelay(
+    context,
+    initial: _subtitleDelay,
+    onChanged: (delay) {
+      _subtitleDelay = delay;
+      unawaited(_engine.setSubtitleDelay(delay));
+      unawaited(
+        ref
+            .read(savedSubtitlesProvider)
+            .saveDelay(widget.target.item.contentKey, delay),
+      );
+    },
+  );
 
   Future<void> _translateSubtitles() async {
     final l10n = context.l10n;

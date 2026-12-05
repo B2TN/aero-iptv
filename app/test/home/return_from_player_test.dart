@@ -224,6 +224,16 @@ final class _SlowEngine implements PlaybackEngine {
   Future<void> selectSubtitle(MediaTrack? track) async {}
 
   @override
+  Future<void> loadSubtitleFile(String path) async => loadedSubtitles.add(path);
+
+  @override
+  Future<void> setSubtitleDelay(Duration delay) async => delays.add(delay);
+
+  /// Fichiers de sous-titres affichés, et décalages demandés.
+  final List<String> loadedSubtitles = [];
+  final List<Duration> delays = [];
+
+  @override
   Future<List<MediaChapter>> chapters() async => const [];
 
   @override

@@ -1082,6 +1082,114 @@ abstract class AppLocalizations {
   /// **'Lecteur externe'**
   String get playerExternal;
 
+  /// No description provided for @playerSubtitlesSearch.
+  ///
+  /// In fr, this message translates to:
+  /// **'Rechercher des sous-titres'**
+  String get playerSubtitlesSearch;
+
+  /// No description provided for @playerSubtitlesDelay.
+  ///
+  /// In fr, this message translates to:
+  /// **'Décalage des sous-titres'**
+  String get playerSubtitlesDelay;
+
+  /// No description provided for @subtitleSearchTitleField.
+  ///
+  /// In fr, this message translates to:
+  /// **'Titre'**
+  String get subtitleSearchTitleField;
+
+  /// No description provided for @subtitleSearchLanguage.
+  ///
+  /// In fr, this message translates to:
+  /// **'Langue'**
+  String get subtitleSearchLanguage;
+
+  /// No description provided for @subtitleSearchButton.
+  ///
+  /// In fr, this message translates to:
+  /// **'Rechercher'**
+  String get subtitleSearchButton;
+
+  /// No description provided for @subtitleSearchBusy.
+  ///
+  /// In fr, this message translates to:
+  /// **'Recherche des sous-titres'**
+  String get subtitleSearchBusy;
+
+  /// No description provided for @subtitleSearchEmpty.
+  ///
+  /// In fr, this message translates to:
+  /// **'Aucun sous-titre trouvé. Essayez un autre titre, par exemple le titre original, ou une autre langue.'**
+  String get subtitleSearchEmpty;
+
+  /// No description provided for @subtitleSearchUnavailable.
+  ///
+  /// In fr, this message translates to:
+  /// **'Les bases de sous-titres ne répondent pas. Réessayez dans quelques minutes.'**
+  String get subtitleSearchUnavailable;
+
+  /// No description provided for @subtitleSearchLimit.
+  ///
+  /// In fr, this message translates to:
+  /// **'Limite de téléchargement atteinte. Réessayez plus tard.'**
+  String get subtitleSearchLimit;
+
+  /// No description provided for @subtitleSearchDownloadFailed.
+  ///
+  /// In fr, this message translates to:
+  /// **'Ce sous-titre n\'a pas pu être téléchargé. Choisissez-en un autre.'**
+  String get subtitleSearchDownloadFailed;
+
+  /// No description provided for @subtitleSearchSameRate.
+  ///
+  /// In fr, this message translates to:
+  /// **'Même cadence que la vidéo'**
+  String get subtitleSearchSameRate;
+
+  /// No description provided for @subtitleSearchHearingImpaired.
+  ///
+  /// In fr, this message translates to:
+  /// **'Malentendants'**
+  String get subtitleSearchHearingImpaired;
+
+  /// No description provided for @subtitleSearchQuota.
+  ///
+  /// In fr, this message translates to:
+  /// **'Quota DeepL atteint : choisissez plutôt des sous-titres à télécharger.'**
+  String get subtitleSearchQuota;
+
+  /// No description provided for @subtitleSearchTranslateFailed.
+  ///
+  /// In fr, this message translates to:
+  /// **'La traduction a échoué : choisissez plutôt des sous-titres à télécharger.'**
+  String get subtitleSearchTranslateFailed;
+
+  /// No description provided for @subtitleDelayHint.
+  ///
+  /// In fr, this message translates to:
+  /// **'Avancez ou reculez les sous-titres s\'ils ne tombent pas sur les voix.'**
+  String get subtitleDelayHint;
+
+  /// No description provided for @subtitleDelayEarlier.
+  ///
+  /// In fr, this message translates to:
+  /// **'Plus tôt'**
+  String get subtitleDelayEarlier;
+
+  /// No description provided for @subtitleDelayLater.
+  ///
+  /// In fr, this message translates to:
+  /// **'Plus tard'**
+  String get subtitleDelayLater;
+
+  /// No description provided for @subtitleDelayDone.
+  ///
+  /// In fr, this message translates to:
+  /// **'Terminé'**
+  String get subtitleDelayDone;
+
   /// No description provided for @playerExternalMissing.
   ///
   /// In fr, this message translates to:

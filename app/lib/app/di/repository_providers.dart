@@ -166,6 +166,27 @@ final completeEpisodeSummariesProvider = Provider<CompleteEpisodeSummaries>(
   ),
 );
 
+/// Recherche de sous-titres sans clé. Gardée pour la session : elle se
+/// souvient des identifiants IMDb déjà trouvés.
+final subtitleSearchRepositoryProvider = Provider<SubtitleSearchRepository>((
+  ref,
+) {
+  final client = ref.watch(httpClientProvider);
+  return SubtitleSearchRepositoryImpl(
+    stremio: StremioSubtitlesClient(client),
+    gestdown: GestdownClient(client),
+    tmdb: _tmdbToken.isEmpty ? null : TmdbClient(client, readToken: _tmdbToken),
+  );
+});
+
+/// Cadence d'images de la vidéo d'un moteur, `null` pour un moteur d'essai.
+final videoFrameRateProvider =
+    Provider<Future<double?> Function(PlaybackEngine)>(
+      (ref) =>
+          (engine) =>
+              engine is MediaKitEngine ? engine.frameRate() : Future.value(),
+    );
+
 final countryLocatorProvider = Provider<CountryLocator>(
   (ref) => CountryIsClient(ref.watch(httpClientProvider)),
 );

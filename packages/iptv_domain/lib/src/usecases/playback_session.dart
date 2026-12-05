@@ -117,6 +117,9 @@ final class PlaybackSession {
     await _engine.open(request);
   }
 
+  /// Vrai si le flux a une piste de texte, donc quelque chose à traduire.
+  bool get hasTextTracks => _textTracks.isNotEmpty;
+
   /// Arrête la traduction, quand l'utilisateur choisit une autre piste.
   void stopSubtitleTranslation() => _translatingCues = false;
 

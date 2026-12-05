@@ -595,6 +595,67 @@ class AppLocalizationsDe extends AppLocalizations {
   String get playerExternal => 'Externer Player';
 
   @override
+  String get playerSubtitlesSearch => 'Untertitel suchen';
+
+  @override
+  String get playerSubtitlesDelay => 'Untertitelversatz';
+
+  @override
+  String get subtitleSearchTitleField => 'Titel';
+
+  @override
+  String get subtitleSearchLanguage => 'Sprache';
+
+  @override
+  String get subtitleSearchButton => 'Suchen';
+
+  @override
+  String get subtitleSearchBusy => 'Untertitel werden gesucht';
+
+  @override
+  String get subtitleSearchEmpty =>
+      'Keine Untertitel gefunden. Versuchen Sie einen anderen Titel, etwa den Originaltitel, oder eine andere Sprache.';
+
+  @override
+  String get subtitleSearchUnavailable =>
+      'Die Untertitel-Datenbanken antworten nicht. Versuchen Sie es in ein paar Minuten erneut.';
+
+  @override
+  String get subtitleSearchLimit =>
+      'Download-Limit erreicht. Versuchen Sie es später erneut.';
+
+  @override
+  String get subtitleSearchDownloadFailed =>
+      'Diese Untertitel konnten nicht geladen werden. Wählen Sie andere.';
+
+  @override
+  String get subtitleSearchSameRate => 'Gleiche Bildrate wie das Video';
+
+  @override
+  String get subtitleSearchHearingImpaired => 'Für Hörgeschädigte';
+
+  @override
+  String get subtitleSearchQuota =>
+      'DeepL-Kontingent erreicht: Wählen Sie stattdessen Untertitel zum Herunterladen.';
+
+  @override
+  String get subtitleSearchTranslateFailed =>
+      'Übersetzung fehlgeschlagen: Wählen Sie stattdessen Untertitel zum Herunterladen.';
+
+  @override
+  String get subtitleDelayHint =>
+      'Verschieben Sie die Untertitel, wenn sie nicht zu den Stimmen passen.';
+
+  @override
+  String get subtitleDelayEarlier => 'Früher';
+
+  @override
+  String get subtitleDelayLater => 'Später';
+
+  @override
+  String get subtitleDelayDone => 'Fertig';
+
+  @override
   String get playerExternalMissing =>
       'Kein externer Player gefunden. Installieren Sie VLC oder mpv.';
 

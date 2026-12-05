@@ -103,6 +103,19 @@ final class TmdbClient {
     return id is String && id.startsWith('tt') ? id : null;
   }
 
+  /// Identifiant TMDB du film ou de la série nommé [title], dans n'importe
+  /// quelle langue, d'après le premier résultat.
+  Future<int?> findId(ContentKind kind, String title, {int? year}) async {
+    final movie = kind == ContentKind.movie;
+    final results = await _get('/3/search/${movie ? 'movie' : 'tv'}', {
+      'query': title,
+      'include_adult': 'false',
+      if (year != null) movie ? 'year' : 'first_air_date_year': '$year',
+    });
+    final id = results.firstOrNull?['id'];
+    return id is int ? id : null;
+  }
+
   /// Identifiant de la série nommée [title], d'après le premier résultat.
   Future<int?> seriesId(String title, {int? year}) async {
     final results = await _get('/3/search/tv', {

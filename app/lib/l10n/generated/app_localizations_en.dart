@@ -593,6 +593,66 @@ class AppLocalizationsEn extends AppLocalizations {
   String get playerExternal => 'External player';
 
   @override
+  String get playerSubtitlesSearch => 'Search for subtitles';
+
+  @override
+  String get playerSubtitlesDelay => 'Subtitle timing';
+
+  @override
+  String get subtitleSearchTitleField => 'Title';
+
+  @override
+  String get subtitleSearchLanguage => 'Language';
+
+  @override
+  String get subtitleSearchButton => 'Search';
+
+  @override
+  String get subtitleSearchBusy => 'Searching for subtitles';
+
+  @override
+  String get subtitleSearchEmpty =>
+      'No subtitles found. Try another title, such as the original title, or another language.';
+
+  @override
+  String get subtitleSearchUnavailable =>
+      'The subtitle databases aren\'t answering. Try again in a few minutes.';
+
+  @override
+  String get subtitleSearchLimit => 'Download limit reached. Try again later.';
+
+  @override
+  String get subtitleSearchDownloadFailed =>
+      'These subtitles couldn\'t be downloaded. Choose others.';
+
+  @override
+  String get subtitleSearchSameRate => 'Same frame rate as the video';
+
+  @override
+  String get subtitleSearchHearingImpaired => 'Hearing impaired';
+
+  @override
+  String get subtitleSearchQuota =>
+      'DeepL quota reached: choose subtitles to download instead.';
+
+  @override
+  String get subtitleSearchTranslateFailed =>
+      'Translation failed: choose subtitles to download instead.';
+
+  @override
+  String get subtitleDelayHint =>
+      'Move the subtitles earlier or later if they don\'t match the voices.';
+
+  @override
+  String get subtitleDelayEarlier => 'Earlier';
+
+  @override
+  String get subtitleDelayLater => 'Later';
+
+  @override
+  String get subtitleDelayDone => 'Done';
+
+  @override
   String get playerExternalMissing =>
       'No external player found. Install VLC or mpv.';
 

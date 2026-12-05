@@ -595,6 +595,67 @@ class AppLocalizationsFr extends AppLocalizations {
   String get playerExternal => 'Lecteur externe';
 
   @override
+  String get playerSubtitlesSearch => 'Rechercher des sous-titres';
+
+  @override
+  String get playerSubtitlesDelay => 'Décalage des sous-titres';
+
+  @override
+  String get subtitleSearchTitleField => 'Titre';
+
+  @override
+  String get subtitleSearchLanguage => 'Langue';
+
+  @override
+  String get subtitleSearchButton => 'Rechercher';
+
+  @override
+  String get subtitleSearchBusy => 'Recherche des sous-titres';
+
+  @override
+  String get subtitleSearchEmpty =>
+      'Aucun sous-titre trouvé. Essayez un autre titre, par exemple le titre original, ou une autre langue.';
+
+  @override
+  String get subtitleSearchUnavailable =>
+      'Les bases de sous-titres ne répondent pas. Réessayez dans quelques minutes.';
+
+  @override
+  String get subtitleSearchLimit =>
+      'Limite de téléchargement atteinte. Réessayez plus tard.';
+
+  @override
+  String get subtitleSearchDownloadFailed =>
+      'Ce sous-titre n\'a pas pu être téléchargé. Choisissez-en un autre.';
+
+  @override
+  String get subtitleSearchSameRate => 'Même cadence que la vidéo';
+
+  @override
+  String get subtitleSearchHearingImpaired => 'Malentendants';
+
+  @override
+  String get subtitleSearchQuota =>
+      'Quota DeepL atteint : choisissez plutôt des sous-titres à télécharger.';
+
+  @override
+  String get subtitleSearchTranslateFailed =>
+      'La traduction a échoué : choisissez plutôt des sous-titres à télécharger.';
+
+  @override
+  String get subtitleDelayHint =>
+      'Avancez ou reculez les sous-titres s\'ils ne tombent pas sur les voix.';
+
+  @override
+  String get subtitleDelayEarlier => 'Plus tôt';
+
+  @override
+  String get subtitleDelayLater => 'Plus tard';
+
+  @override
+  String get subtitleDelayDone => 'Terminé';
+
+  @override
   String get playerExternalMissing =>
       'Aucun lecteur externe trouvé. Installez VLC ou mpv.';
 

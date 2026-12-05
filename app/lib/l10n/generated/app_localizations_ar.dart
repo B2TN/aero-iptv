@@ -592,6 +592,66 @@ class AppLocalizationsAr extends AppLocalizations {
   String get playerExternal => 'مشغل خارجي';
 
   @override
+  String get playerSubtitlesSearch => 'البحث عن ترجمات';
+
+  @override
+  String get playerSubtitlesDelay => 'توقيت الترجمة';
+
+  @override
+  String get subtitleSearchTitleField => 'العنوان';
+
+  @override
+  String get subtitleSearchLanguage => 'اللغة';
+
+  @override
+  String get subtitleSearchButton => 'بحث';
+
+  @override
+  String get subtitleSearchBusy => 'جارٍ البحث عن الترجمات';
+
+  @override
+  String get subtitleSearchEmpty =>
+      'لم يُعثر على ترجمات. جرّب عنوانًا آخر، مثل العنوان الأصلي، أو لغة أخرى.';
+
+  @override
+  String get subtitleSearchUnavailable =>
+      'قواعد الترجمات لا تستجيب. أعد المحاولة بعد بضع دقائق.';
+
+  @override
+  String get subtitleSearchLimit => 'تم بلوغ حد التنزيل. أعد المحاولة لاحقًا.';
+
+  @override
+  String get subtitleSearchDownloadFailed =>
+      'تعذر تنزيل هذه الترجمة. اختر غيرها.';
+
+  @override
+  String get subtitleSearchSameRate => 'نفس معدل إطارات الفيديو';
+
+  @override
+  String get subtitleSearchHearingImpaired => 'لضعاف السمع';
+
+  @override
+  String get subtitleSearchQuota =>
+      'تم بلوغ حصة DeepL: اختر بدلًا من ذلك ترجمات لتنزيلها.';
+
+  @override
+  String get subtitleSearchTranslateFailed =>
+      'فشلت الترجمة: اختر بدلًا من ذلك ترجمات لتنزيلها.';
+
+  @override
+  String get subtitleDelayHint =>
+      'قدّم الترجمة أو أخّرها إن لم تتطابق مع الأصوات.';
+
+  @override
+  String get subtitleDelayEarlier => 'أبكر';
+
+  @override
+  String get subtitleDelayLater => 'لاحقًا';
+
+  @override
+  String get subtitleDelayDone => 'تم';
+
+  @override
   String get playerExternalMissing =>
       'لم يتم العثور على مشغل خارجي. ثبّت VLC أو mpv.';
 

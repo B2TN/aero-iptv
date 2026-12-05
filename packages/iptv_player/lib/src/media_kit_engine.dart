@@ -159,6 +159,17 @@ final class MediaKitEngine implements PlaybackEngine {
     if (subtitle != null) await player.setSubtitleTrack(subtitle);
   }
 
+  /// Cadence d'images annoncée par le fichier, `null` si elle est inconnue.
+  Future<double?> frameRate() async {
+    if (_disposed) return null;
+    final native = player.platform! as mk.NativePlayer;
+    try {
+      return double.tryParse(await native.getProperty('container-fps'));
+    } on Object {
+      return null;
+    }
+  }
+
   @override
   Future<void> loadSubtitleFile(String path) async {
     if (_disposed) return;

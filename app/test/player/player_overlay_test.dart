@@ -45,7 +45,10 @@ final class _Engine implements PlaybackEngine {
   Future<void> play() async {}
 
   @override
-  Future<void> pause() async {}
+  Future<void> pause() async => paused = true;
+
+  /// Vrai après une mise en pause demandée.
+  bool paused = false;
 
   @override
   Future<void> seek(Duration position) async => seeks.add(position);
@@ -67,6 +70,16 @@ final class _Engine implements PlaybackEngine {
   List<MediaChapter> chapterList = const [];
 
   @override
+  Future<void> loadSubtitleFile(String path) async => loadedSubtitles.add(path);
+
+  @override
+  Future<void> setSubtitleDelay(Duration delay) async => delays.add(delay);
+
+  /// Fichiers de sous-titres affichés, et décalages demandés.
+  final List<String> loadedSubtitles = [];
+  final List<Duration> delays = [];
+
+  @override
   Future<List<MediaChapter>> chapters() async => chapterList;
 
   @override
@@ -80,6 +93,15 @@ final class _Translator implements SubtitleTranslator {
     List<String> texts, {
     required String language,
   }) async => [for (final text in texts) '$language:$text'];
+}
+
+/// Une clé DeepL dont le quota est atteint : HTTP 456.
+final class _QuotaTranslator implements SubtitleTranslator {
+  @override
+  Future<List<String>> translateTexts(
+    List<String> texts, {
+    required String language,
+  }) async => throw const ServerFailure('Quota atteint.', status: 456);
 }
 
 /// La clé n'arrive du coffre qu'au moment où le test le décide.
@@ -1070,51 +1092,90 @@ void main() {
       expect(engine.selectedSubtitles, isEmpty);
       await _leave(tester);
     });
+  });
 
-    testWidgets('dit quand les sous-titres sont des images', (tester) async {
-      await openLanguages(
-        tester,
-        state: const PlaybackState(
-          status: PlaybackStatus.playing,
-          duration: Duration(minutes: 40),
-          subtitleTracks: [
-            MediaTrack(
-              id: '1',
-              kind: MediaTrackKind.subtitle,
-              language: 'eng',
-              codec: 'hdmv_pgs_subtitle',
-            ),
-          ],
+  group('menu des sous-titres', () {
+    const imagesOnly = PlaybackState(
+      status: PlaybackStatus.playing,
+      duration: Duration(minutes: 40),
+      subtitleTracks: [
+        MediaTrack(
+          id: '1',
+          kind: MediaTrackKind.subtitle,
+          language: 'eng',
+          codec: 'hdmv_pgs_subtitle',
         ),
-      );
+      ],
+    );
+    const noSubtitles = PlaybackState(
+      status: PlaybackStatus.playing,
+      duration: Duration(minutes: 40),
+    );
 
+    Future<void> openMenu(
+      WidgetTester tester, {
+      required PlaybackState state,
+      SubtitleTranslator? translator,
+    }) async {
+      await _pump(
+        tester,
+        _target(ContentKind.movie),
+        state: state,
+        translator: translator,
+      );
+      await tester.tap(find.text('Sous-titres'));
+      await tester.pump();
+      await tester.pump();
+    }
+
+    for (final (name, state, translator, translate) in [
+      ('clé DeepL et texte dans la source', _withEnglishSubtitles, true, true),
+      ('sans clé DeepL', _withEnglishSubtitles, false, false),
+      ('sans sous-titre dans la source', noSubtitles, true, false),
+      ('avec des sous-titres en images seulement', imagesOnly, true, false),
+    ]) {
+      testWidgets(name, (tester) async {
+        await openMenu(
+          tester,
+          state: state,
+          translator: translator ? _Translator() : null,
+        );
+
+        expect(
+          find.text('Traduire les sous-titres'),
+          translate ? findsOneWidget : findsNothing,
+        );
+        expect(find.text('Rechercher des sous-titres'), findsOneWidget);
+        await _leave(tester);
+      });
+    }
+
+    testWidgets('une traduction impossible ouvre la recherche, en disant '
+        'pourquoi', (tester) async {
+      final engine = await _pump(
+        tester,
+        _target(ContentKind.movie),
+        state: _withEnglishSubtitles,
+        translator: _QuotaTranslator(),
+      );
+      await tester.tap(find.text('Sous-titres'));
+      await tester.pump();
+      await tester.pump();
+      await tester.tap(find.text('Traduire les sous-titres'));
+      await tester.pump();
+      await tester.pump();
       await tester.tap(find.text('Français'));
       await tester.pump();
       await tester.pump();
-      await tester.pump();
+      engine.cues.add('Hello');
+      for (var i = 0; i < 6; i++) {
+        await tester.pump();
+      }
 
-      expect(find.textContaining('sont des images'), findsOneWidget);
-      await _leave(tester);
-    });
-
-    testWidgets('dit quand la source n a aucun sous-titre', (tester) async {
-      await openLanguages(
-        tester,
-        state: const PlaybackState(
-          status: PlaybackStatus.playing,
-          duration: Duration(minutes: 40),
-        ),
-      );
-
-      await tester.tap(find.text('Français'));
-      await tester.pump();
-      await tester.pump();
-      await tester.pump();
-
-      expect(
-        find.text('Cette source ne contient aucun sous-titre'),
-        findsOneWidget,
-      );
+      expect(find.text('Rechercher des sous-titres'), findsWidgets);
+      expect(find.textContaining('Quota DeepL atteint'), findsOneWidget);
+      // La lecture attend sous la recherche.
+      expect(engine.paused, isTrue);
       await _leave(tester);
     });
   });
