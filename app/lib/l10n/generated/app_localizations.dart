@@ -1082,6 +1082,18 @@ abstract class AppLocalizations {
   /// **'Lecteur externe'**
   String get playerExternal;
 
+  /// No description provided for @subtitleSyncing.
+  ///
+  /// In fr, this message translates to:
+  /// **'Synchronisation des sous-titres…'**
+  String get subtitleSyncing;
+
+  /// No description provided for @subtitleSyncFailed.
+  ///
+  /// In fr, this message translates to:
+  /// **'Recalage automatique impossible : ajustez le décalage dans Sous-titres si besoin.'**
+  String get subtitleSyncFailed;
+
   /// No description provided for @subtitleAutoSynced.
   ///
   /// In fr, this message translates to:

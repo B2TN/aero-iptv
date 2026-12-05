@@ -592,6 +592,13 @@ class AppLocalizationsAr extends AppLocalizations {
   String get playerExternal => 'مشغل خارجي';
 
   @override
+  String get subtitleSyncing => 'جارٍ مزامنة الترجمة…';
+
+  @override
+  String get subtitleSyncFailed =>
+      'تعذرت المزامنة التلقائية: اضبط التوقيت من قائمة الترجمات عند الحاجة.';
+
+  @override
   String subtitleAutoSynced(String offset) {
     return 'تمت مزامنة الترجمة تلقائيًا ($offset)';
   }

@@ -32,8 +32,12 @@ final class _Engine implements PlaybackEngine {
 
   void emit(PlaybackState next) => _states.add(state = next);
 
+  // Vit autant que le test.
+  // ignore: close_sinks
+  final StreamController<String> _cues = StreamController<String>.broadcast();
+
   @override
-  Stream<String> get subtitleCues => const Stream.empty();
+  Stream<String> get subtitleCues => _cues.stream;
 
   @override
   Future<void> open(PlaybackRequest request) async {}
@@ -56,8 +60,10 @@ final class _Engine implements PlaybackEngine {
   @override
   Future<void> selectSubtitle(MediaTrack? track) async {}
 
+  /// Le sous-titre choisi affiche aussitôt sa réplique.
   @override
-  Future<void> loadSubtitleFile(String path) async {}
+  Future<void> loadSubtitleFile(String path) async =>
+      _cues.add('Le phare se remet à tourner.');
 
   @override
   Future<void> setSubtitleDelay(Duration delay) async {}
@@ -65,8 +71,10 @@ final class _Engine implements PlaybackEngine {
   @override
   Future<void> setSubtitleFrameRate(double? framesPerSecond) async {}
 
+  /// La piste de référence est suivie sans fin : la synchro reste en cours.
   @override
-  Stream<Duration> referenceCueStarts(MediaTrack track) => const Stream.empty();
+  Stream<Duration> referenceCueStarts(MediaTrack track) =>
+      StreamController<Duration>().stream;
 
   @override
   Future<List<MediaChapter>> chapters() async => const [];
@@ -285,6 +293,13 @@ void main() {
 
     await tester.tap(find.text('Abysses.S02E04.1080p.WEB.H264-NTb'));
     await wait(tester, 800);
+    await shot(tester, '03_synchro_en_cours');
+    // Les commandes se cachent : il ne reste que la réplique et la mention.
+    await wait(tester, 6000);
+    await shot(tester, '03b_synchro_commandes_cachees');
+    // Un clic sur la vidéo rouvre les commandes.
+    await tester.tapAt(const Offset(960, 400));
+    await wait(tester, 400);
     await tester.tap(find.text('Sous-titres'));
     await wait(tester, 400);
     await shot(tester, '03_menu_avec_decalage');

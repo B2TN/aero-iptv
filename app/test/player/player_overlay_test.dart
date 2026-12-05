@@ -1202,6 +1202,7 @@ void main() {
       await tester.pump();
     }
     expect(engine.loadedSubtitles, hasLength(1));
+    expect(find.text('Synchronisation des sous-titres…'), findsOneWidget);
     // Même cadence que la vidéo : rien à remettre à l'échelle.
     expect(engine.frameRates.last, isNull);
     // Une piste de texte du flux, quelle que soit sa langue : ses horaires
@@ -1220,7 +1221,116 @@ void main() {
       find.text('Sous-titres recalés automatiquement (+2,4 s)'),
       findsOneWidget,
     );
+    expect(find.text('Synchronisation des sous-titres…'), findsNothing);
+    expect(engine.referenceCues.hasListener, isFalse);
     await _leave(tester);
+  });
+
+  group('synchronisation d un sous-titre téléchargé', () {
+    Future<_Engine> chooseSubtitle(WidgetTester tester) async {
+      final engine = await _pump(
+        tester,
+        _target(ContentKind.movie),
+        state: _withEnglishSubtitles,
+        subtitles: _ShiftedSubtitles(),
+      );
+      await tester.tap(find.text('Sous-titres'));
+      await tester.pump();
+      await tester.pump();
+      await tester.tap(find.text('Rechercher des sous-titres'));
+      for (var i = 0; i < 4; i++) {
+        await tester.pump();
+      }
+      await tester.tap(find.text('Lagon.1080p.WEB'));
+      for (var i = 0; i < 6; i++) {
+        await tester.pump();
+      }
+      return engine;
+    }
+
+    Future<void> settle(WidgetTester tester) async {
+      for (var i = 0; i < 4; i++) {
+        await tester.pump();
+      }
+    }
+
+    testWidgets('sans accord, trois essais puis une notice discrète', (
+      tester,
+    ) async {
+      final engine = await chooseSubtitle(tester);
+      // Des répliques sans rapport avec le sous-titre choisi.
+      for (var i = 0; i < 36; i++) {
+        engine.referenceCues.add(Duration(milliseconds: 5000 + i * 7300));
+        await tester.pump();
+      }
+      await settle(tester);
+
+      expect(engine.delays.where((delay) => delay != Duration.zero), isEmpty);
+      expect(
+        find.textContaining('Recalage automatique impossible'),
+        findsOneWidget,
+      );
+      expect(find.text('Synchronisation des sous-titres…'), findsNothing);
+      expect(engine.referenceCues.hasListener, isFalse);
+      await _leave(tester);
+    });
+
+    testWidgets('choisir une piste du flux arrête la synchronisation', (
+      tester,
+    ) async {
+      final engine = await chooseSubtitle(tester);
+      expect(engine.referenceCues.hasListener, isTrue);
+
+      await tester.tap(find.text('Sous-titres'));
+      await tester.pump();
+      await tester.pump();
+      await tester.tap(find.text('Désactiver'));
+      await settle(tester);
+
+      expect(engine.referenceCues.hasListener, isFalse);
+      expect(find.text('Synchronisation des sous-titres…'), findsNothing);
+      for (final ms in _ShiftedSubtitles.starts) {
+        engine.referenceCues.add(Duration(milliseconds: ms));
+      }
+      await settle(tester);
+      expect(engine.delays.where((delay) => delay != Duration.zero), isEmpty);
+      await _leave(tester);
+    });
+
+    testWidgets('après 4 minutes, conclut avec les répliques relevées', (
+      tester,
+    ) async {
+      final engine = await chooseSubtitle(tester);
+      for (final ms in _ShiftedSubtitles.starts.take(8)) {
+        engine.referenceCues.add(Duration(milliseconds: ms));
+      }
+      await settle(tester);
+      expect(engine.delays.last, Duration.zero);
+
+      await tester.pump(const Duration(minutes: 4, seconds: 1));
+      await settle(tester);
+
+      expect(engine.delays.last, const Duration(milliseconds: 2400));
+      await _leave(tester);
+    });
+
+    testWidgets('un retour en arrière ne compte pas deux fois une réplique', (
+      tester,
+    ) async {
+      final engine = await chooseSubtitle(tester);
+      // Les 6 premières répliques, revues après un retour en arrière.
+      for (var pass = 0; pass < 2; pass++) {
+        for (final ms in _ShiftedSubtitles.starts.take(6)) {
+          engine.referenceCues.add(Duration(milliseconds: ms));
+        }
+      }
+      await settle(tester);
+
+      // Douze relevés, mais six répliques : la synchro continue.
+      expect(find.text('Synchronisation des sous-titres…'), findsOneWidget);
+      expect(engine.delays.last, Duration.zero);
+      await _leave(tester);
+    });
   });
 
   group('menu des sous-titres', () {

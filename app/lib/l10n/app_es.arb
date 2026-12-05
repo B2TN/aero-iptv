@@ -163,6 +163,8 @@
   "playerEpisodes": "Episodios",
   "playerNowPlaying": "Reproduciendo",
   "playerExternal": "Reproductor externo",
+  "subtitleSyncing": "Sincronizando subtítulos…",
+  "subtitleSyncFailed": "No se pudo sincronizar automáticamente: ajuste el desfase en Subtítulos si hace falta.",
   "subtitleAutoSynced": "Subtítulos sincronizados automáticamente ({offset})",
   "playerSubtitlesSearch": "Buscar subtítulos",
   "playerSubtitlesDelay": "Desfase de subtítulos",

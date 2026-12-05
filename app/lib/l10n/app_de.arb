@@ -163,6 +163,8 @@
   "playerEpisodes": "Folgen",
   "playerNowPlaying": "Läuft gerade",
   "playerExternal": "Externer Player",
+  "subtitleSyncing": "Untertitel werden synchronisiert…",
+  "subtitleSyncFailed": "Automatische Anpassung nicht möglich: Passen Sie den Versatz bei Bedarf unter Untertitel an.",
   "subtitleAutoSynced": "Untertitel automatisch angepasst ({offset})",
   "playerSubtitlesSearch": "Untertitel suchen",
   "playerSubtitlesDelay": "Untertitelversatz",

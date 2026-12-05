@@ -38,6 +38,16 @@ const Duration _noticeDuration = Duration(seconds: 4);
 const int _syncCues = 12;
 const double _syncConfidence = 0.6;
 
+/// Au bout de ce temps de lecture, une tentative conclut avec ce qu'elle a,
+/// s'il y a au moins [_syncMinCues] répliques. Trois tentatives au plus.
+const Duration _syncTimeout = Duration(minutes: 4);
+const int _syncMinCues = 6;
+const int _syncAttempts = 3;
+const Duration _syncTick = Duration(seconds: 1);
+
+/// Le temps de lire l'échec du recalage, une phrase de plus qu'une notice.
+const Duration _syncNoticeDuration = Duration(seconds: 7);
+
 /// Écart relatif à partir duquel deux cadences d'images diffèrent.
 const double _fpsTolerance = 0.001;
 
@@ -139,6 +149,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   /// téléchargé, et décalage réglé à la main, qui l'emporte.
   StreamSubscription<Duration>? _referenceCues;
   bool _manualDelay = false;
+
+  /// Synchronisation en cours : une mention discrète le dit à l'écran.
+  bool _syncing = false;
+
+  /// Compte le temps de lecture de la synchronisation, pauses exclues.
+  Timer? _syncClock;
   bool _searchOpen = false;
 
   /// Position visée, affichée tant que le moteur ne l'a pas rejointe.
@@ -218,6 +234,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     _retryTimer?.cancel();
     _promptTimer?.cancel();
     unawaited(_referenceCues?.cancel());
+    _syncClock?.cancel();
     _fullscreen?.exit();
     unawaited(_states?.cancel());
     unawaited(_cues?.cancel());
@@ -425,11 +442,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     });
   }
 
-  void _showNotice(String text) {
+  void _showNotice(String text, {Duration duration = _noticeDuration}) {
     _noticeTimer?.cancel();
     setState(() => _notice = text);
     _scheduleHide();
-    _noticeTimer = Timer(_noticeDuration, () {
+    _noticeTimer = Timer(duration, () {
       if (mounted) setState(() => _notice = null);
     });
   }
@@ -760,6 +777,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
 
   /// Une piste du flux, ou aucune : le sous-titre téléchargé est oublié.
   Future<void> _selectTrack(MediaTrack? track) async {
+    _stopSync();
     _session.stopSubtitleTranslation();
     if (_externalSubtitle) {
       _externalSubtitle = false;
@@ -859,32 +877,73 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   /// les horaires sont justes : ses premières répliques, relevées pendant la
   /// lecture, donnent le décalage. Il ne s'applique que si l'accord est net,
   /// et jamais par-dessus un réglage fait à la main.
+  ///
+  /// Une tentative s'arrête à [_syncCues] répliques, ou après [_syncTimeout]
+  /// de lecture avec au moins [_syncMinCues] répliques. Sans accord net, une
+  /// nouvelle tentative repart sur les répliques suivantes, [_syncAttempts]
+  /// fois au plus ; le sous-titre reste alors tel quel. La piste suivie n'est
+  /// jamais affichée.
   void _syncWithStream(String subtitle, {required double scale}) {
-    unawaited(_referenceCues?.cancel());
-    _referenceCues = null;
+    _stopSync();
     final reference = _session.referenceTextTrack;
     if (reference == null) return;
     final candidate = subripStarts(subtitle);
-    final starts = <Duration>[];
-    _referenceCues = _engine.referenceCueStarts(reference).listen((start) {
-      starts.add(start);
-      if (starts.length < _syncCues) return;
-      unawaited(_referenceCues?.cancel());
-      _referenceCues = null;
-      final sync = alignSubtitles(
-        reference: starts,
-        candidate: candidate,
-        scale: scale,
-      );
-      if (sync == null ||
-          sync.confidence < _syncConfidence ||
-          _manualDelay ||
-          !mounted) {
+    // En millisecondes : un retour en arrière ne compte pas deux fois une
+    // réplique déjà relevée.
+    final starts = <int>{};
+    var played = Duration.zero;
+    var attempt = 1;
+
+    void conclude() {
+      final sync = starts.length < _syncMinCues
+          ? null
+          : alignSubtitles(
+              reference: [
+                for (final ms in starts.toList()..sort())
+                  Duration(milliseconds: ms),
+              ],
+              candidate: candidate,
+              scale: scale,
+            );
+      if (!mounted || _manualDelay) {
+        _stopSync();
         return;
       }
-      unawaited(_setDelay(sync.offset));
-      _showNotice(context.l10n.subtitleAutoSynced(_formatDelay(sync.offset)));
+      final l10n = context.l10n;
+      if (sync != null && sync.confidence >= _syncConfidence) {
+        _stopSync();
+        unawaited(_setDelay(sync.offset));
+        _showNotice(l10n.subtitleAutoSynced(_formatDelay(sync.offset)));
+      } else if (attempt < _syncAttempts) {
+        attempt++;
+        starts.clear();
+        played = Duration.zero;
+      } else {
+        _stopSync();
+        _showNotice(l10n.subtitleSyncFailed, duration: _syncNoticeDuration);
+      }
+    }
+
+    setState(() => _syncing = true);
+    _referenceCues = _engine.referenceCueStarts(reference).listen((start) {
+      starts.add(start.inMilliseconds);
+      if (starts.length >= _syncCues) conclude();
     });
+    _syncClock = Timer.periodic(_syncTick, (_) {
+      if (_state.status != PlaybackStatus.playing) return;
+      played += _syncTick;
+      if (played >= _syncTimeout) conclude();
+    });
+  }
+
+  /// Arrête la synchronisation : un autre sous-titre, une piste du flux, un
+  /// réglage à la main, ou sa fin.
+  void _stopSync() {
+    unawaited(_referenceCues?.cancel());
+    _referenceCues = null;
+    _syncClock?.cancel();
+    _syncClock = null;
+    if (_syncing && mounted) setState(() => _syncing = false);
   }
 
   Future<void> _setDelay(Duration delay) async {
@@ -932,13 +991,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     initial: _subtitleDelay,
     onChanged: (delay) {
       _manualDelay = true;
-      unawaited(_referenceCues?.cancel());
-      _referenceCues = null;
+      _stopSync();
       unawaited(_setDelay(delay));
     },
   );
 
   Future<void> _translateSubtitles() async {
+    _stopSync();
     final l10n = context.l10n;
     final appLanguage = ref.read(settingsProvider).languageCode;
     final languages = translationLanguages(appLanguage);
@@ -1094,6 +1153,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                   raised: _overlayVisible,
                 ),
               ),
+              if (_syncing && !failed) const AeroScale(child: _SyncMention()),
               AeroScale(
                 child: _explaining
                     ? AeroLoading(label: l10n.playerConnecting)
@@ -1165,6 +1225,45 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Mention discrète, sous l'heure : un sous-titre téléchargé est en train
+/// d'être recalé. Immobile : rien ne s'anime pendant la lecture.
+class _SyncMention extends StatelessWidget {
+  const _SyncMention();
+
+  @override
+  Widget build(BuildContext context) {
+    const shadow = [Shadow(color: Color(0x99020D1C), blurRadius: 6)];
+    return Align(
+      alignment: AlignmentDirectional.topEnd,
+      child: Padding(
+        padding: const EdgeInsetsDirectional.only(
+          end: AeroMetrics.pagePadding,
+          top: 92,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.sync_rounded,
+              size: 16,
+              color: AeroColors.foam,
+              shadows: shadow,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              context.l10n.subtitleSyncing,
+              style: AeroText.caption.copyWith(
+                color: AeroColors.foam,
+                shadows: shadow,
+              ),
+            ),
+          ],
         ),
       ),
     );

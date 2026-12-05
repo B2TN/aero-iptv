@@ -595,6 +595,13 @@ class AppLocalizationsDe extends AppLocalizations {
   String get playerExternal => 'Externer Player';
 
   @override
+  String get subtitleSyncing => 'Untertitel werden synchronisiert…';
+
+  @override
+  String get subtitleSyncFailed =>
+      'Automatische Anpassung nicht möglich: Passen Sie den Versatz bei Bedarf unter Untertitel an.';
+
+  @override
   String subtitleAutoSynced(String offset) {
     return 'Untertitel automatisch angepasst ($offset)';
   }

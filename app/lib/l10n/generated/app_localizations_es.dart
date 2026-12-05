@@ -597,6 +597,13 @@ class AppLocalizationsEs extends AppLocalizations {
   String get playerExternal => 'Reproductor externo';
 
   @override
+  String get subtitleSyncing => 'Sincronizando subtítulos…';
+
+  @override
+  String get subtitleSyncFailed =>
+      'No se pudo sincronizar automáticamente: ajuste el desfase en Subtítulos si hace falta.';
+
+  @override
   String subtitleAutoSynced(String offset) {
     return 'Subtítulos sincronizados automáticamente ($offset)';
   }
