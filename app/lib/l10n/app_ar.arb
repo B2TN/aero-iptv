@@ -163,6 +163,7 @@
   "playerEpisodes": "الحلقات",
   "playerNowPlaying": "قيد التشغيل",
   "playerExternal": "مشغل خارجي",
+  "subtitleAutoSynced": "تمت مزامنة الترجمة تلقائيًا ({offset})",
   "playerSubtitlesSearch": "البحث عن ترجمات",
   "playerSubtitlesDelay": "توقيت الترجمة",
   "subtitleSearchTitleField": "العنوان",

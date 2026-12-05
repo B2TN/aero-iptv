@@ -229,6 +229,25 @@ final class _SlowEngine implements PlaybackEngine {
   @override
   Future<void> setSubtitleDelay(Duration delay) async => delays.add(delay);
 
+  @override
+  Future<void> setSubtitleFrameRate(double? framesPerSecond) async =>
+      frameRates.add(framesPerSecond);
+
+  @override
+  Stream<Duration> referenceCueStarts(MediaTrack track) {
+    referenceTracks.add(track);
+    return referenceCues.stream;
+  }
+
+  /// Cadences données aux sous-titres, pistes suivies comme référence, et
+  /// leurs répliques, envoyées par le test.
+  final List<double?> frameRates = [];
+  final List<MediaTrack> referenceTracks = [];
+  // Vit autant que le test.
+  // ignore: close_sinks
+  final StreamController<Duration> referenceCues =
+      StreamController<Duration>.broadcast();
+
   /// Fichiers de sous-titres affichés, et décalages demandés.
   final List<String> loadedSubtitles = [];
   final List<Duration> delays = [];

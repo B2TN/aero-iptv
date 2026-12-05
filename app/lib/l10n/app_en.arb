@@ -163,6 +163,7 @@
   "playerEpisodes": "Episodes",
   "playerNowPlaying": "Now playing",
   "playerExternal": "External player",
+  "subtitleAutoSynced": "Subtitles synced automatically ({offset})",
   "playerSubtitlesSearch": "Search for subtitles",
   "playerSubtitlesDelay": "Subtitle timing",
   "subtitleSearchTitleField": "Title",

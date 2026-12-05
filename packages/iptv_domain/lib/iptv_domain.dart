@@ -84,5 +84,6 @@ export 'src/usecases/next_episode.dart';
 export 'src/usecases/playback_session.dart';
 export 'src/usecases/rank_subtitles.dart';
 export 'src/usecases/refresh_trending.dart';
+export 'src/usecases/subtitle_sync.dart';
 export 'src/usecases/resolve_stream_url.dart';
 export 'src/usecases/series_progress.dart';

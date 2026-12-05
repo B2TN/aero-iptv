@@ -120,6 +120,10 @@ final class PlaybackSession {
   /// Vrai si le flux a une piste de texte, donc quelque chose à traduire.
   bool get hasTextTracks => _textTracks.isNotEmpty;
 
+  /// Meilleure piste de texte du flux, synchronisée avec la vidéo : elle sert
+  /// de référence pour recaler un sous-titre téléchargé.
+  MediaTrack? get referenceTextTrack => _textTracks.firstOrNull;
+
   /// Arrête la traduction, quand l'utilisateur choisit une autre piste.
   void stopSubtitleTranslation() => _translatingCues = false;
 

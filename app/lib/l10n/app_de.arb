@@ -163,6 +163,7 @@
   "playerEpisodes": "Folgen",
   "playerNowPlaying": "Läuft gerade",
   "playerExternal": "Externer Player",
+  "subtitleAutoSynced": "Untertitel automatisch angepasst ({offset})",
   "playerSubtitlesSearch": "Untertitel suchen",
   "playerSubtitlesDelay": "Untertitelversatz",
   "subtitleSearchTitleField": "Titel",

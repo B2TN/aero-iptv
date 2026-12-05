@@ -70,6 +70,12 @@ final class FakeEngine implements PlaybackEngine {
   Future<void> setSubtitleDelay(Duration delay) async {}
 
   @override
+  Future<void> setSubtitleFrameRate(double? framesPerSecond) async {}
+
+  @override
+  Stream<Duration> referenceCueStarts(MediaTrack track) => const Stream.empty();
+
+  @override
   Future<List<MediaChapter>> chapters() async => const [];
 
   @override

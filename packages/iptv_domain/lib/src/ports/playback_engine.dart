@@ -42,6 +42,15 @@ abstract interface class PlaybackEngine {
   /// apparaître plus tard.
   Future<void> setSubtitleDelay(Duration delay);
 
+  /// Cadence pour laquelle le fichier de sous-titres a été écrit : ses
+  /// horaires sont remis à l'échelle de la vidéo. `null` pour aucune.
+  Future<void> setSubtitleFrameRate(double? framesPerSecond);
+
+  /// Débuts des répliques de [track], une piste de texte du flux suivie sans
+  /// être affichée, à mesure que la lecture avance. Annuler l'abonnement
+  /// cesse de la suivre.
+  Stream<Duration> referenceCueStarts(MediaTrack track);
+
   /// Chapitres déclarés par le fichier en cours, vides s'il n'en a pas. Ils ne
   /// sont connus qu'une fois sa durée connue.
   Future<List<MediaChapter>> chapters();

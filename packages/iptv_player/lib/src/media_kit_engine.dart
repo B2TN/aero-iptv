@@ -14,6 +14,9 @@ import 'track_mapper.dart';
 /// l'intro et le générique servent.
 const int _maxChapters = 64;
 
+/// Fréquence de lecture des répliques d'une piste de référence.
+const Duration _cuePoll = Duration(milliseconds: 200);
+
 /// Initialise libmpv. À appeler une seule fois, au démarrage de l'application.
 ///
 /// [libmpv] remplace la bibliothèque embarquée, ce qui sert aux tests.
@@ -186,6 +189,58 @@ final class MediaKitEngine implements PlaybackEngine {
       'sub-delay',
       (delay.inMilliseconds / Duration.millisecondsPerSecond).toString(),
     );
+  }
+
+  @override
+  Future<void> setSubtitleFrameRate(double? framesPerSecond) async {
+    if (_disposed) return;
+    final native = player.platform! as mk.NativePlayer;
+    // 0 rend sa valeur par défaut à mpv : la cadence de la vidéo.
+    await native.setProperty('sub-fps', '${framesPerSecond ?? 0}');
+  }
+
+  @override
+  Stream<Duration> referenceCueStarts(MediaTrack track) {
+    final native = player.platform! as mk.NativePlayer;
+    Timer? timer;
+    String? last;
+    late final StreamController<Duration> controller;
+    controller = StreamController<Duration>(
+      onListen: () async {
+        try {
+          await native.setProperty('secondary-sid', track.id);
+          await native.setProperty('secondary-sub-visibility', 'no');
+        } on Object {
+          await controller.close();
+          return;
+        }
+        timer = Timer.periodic(_cuePoll, (_) async {
+          if (_disposed) return;
+          final String start;
+          try {
+            start = await native.getProperty('secondary-sub-start');
+          } on Object {
+            return;
+          }
+          if (start.isEmpty || start == last) return;
+          last = start;
+          final seconds = double.tryParse(start);
+          if (seconds != null && !controller.isClosed) {
+            controller.add(Duration(milliseconds: (seconds * 1000).round()));
+          }
+        });
+      },
+      onCancel: () async {
+        timer?.cancel();
+        if (_disposed) return;
+        try {
+          await native.setProperty('secondary-sid', 'no');
+        } on Object {
+          // Le lecteur a pu être libéré entre-temps.
+        }
+      },
+    );
+    return controller.stream;
   }
 
   @override

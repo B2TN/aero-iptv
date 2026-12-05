@@ -33,6 +33,14 @@ import '../widgets/subtitle_search_sheet.dart';
 const Duration _overlayDuration = Duration(seconds: 5);
 const Duration _noticeDuration = Duration(seconds: 4);
 
+/// Répliques de référence relevées avant de calculer le décalage, et part
+/// d'entre elles qu'il doit expliquer pour être appliqué.
+const int _syncCues = 12;
+const double _syncConfidence = 0.6;
+
+/// Écart relatif à partir duquel deux cadences d'images diffèrent.
+const double _fpsTolerance = 0.001;
+
 /// Statut de DeepL quand le quota de la clé est atteint.
 const int _deeplQuotaStatus = 456;
 
@@ -126,6 +134,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
 
   /// Le sous-titre gardé de la lecture précédente a été recherché.
   bool _subtitleRestored = false;
+
+  /// Répliques de la piste du flux qui sert à recaler un sous-titre
+  /// téléchargé, et décalage réglé à la main, qui l'emporte.
+  StreamSubscription<Duration>? _referenceCues;
+  bool _manualDelay = false;
   bool _searchOpen = false;
 
   /// Position visée, affichée tant que le moteur ne l'a pas rejointe.
@@ -204,6 +217,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     _seekTimer?.cancel();
     _retryTimer?.cancel();
     _promptTimer?.cancel();
+    unawaited(_referenceCues?.cancel());
     _fullscreen?.exit();
     unawaited(_states?.cancel());
     unawaited(_cues?.cancel());
@@ -816,14 +830,77 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   /// Garde le sous-titre choisi pour ce contenu, puis l'affiche.
   Future<void> _applyDownloaded(SubtitleResult result, String subtitle) async {
     final contentKey = widget.target.item.contentKey;
+    final videoFps = await ref.read(videoFrameRateProvider)(_engine);
+    final subtitleFps = result.framesPerSecond;
+    // Écrit pour une autre cadence, il dériverait peu à peu : ses horaires
+    // sont remis à l'échelle de la vidéo.
+    final rescale =
+        subtitleFps != null &&
+            videoFps != null &&
+            (subtitleFps / videoFps - 1).abs() > _fpsTolerance
+        ? subtitleFps
+        : null;
     final path =
-        await ref.read(savedSubtitlesProvider).save(contentKey, subtitle) ??
+        await ref
+            .read(savedSubtitlesProvider)
+            .save(contentKey, subtitle, fps: rescale) ??
         await _temporarySubtitle(subtitle);
     _session.stopSubtitleTranslation();
     await _engine.loadSubtitleFile(path);
+    await _engine.setSubtitleFrameRate(rescale);
     await _engine.setSubtitleDelay(Duration.zero);
     _externalSubtitle = true;
     _subtitleDelay = Duration.zero;
+    _manualDelay = false;
+    _syncWithStream(subtitle, scale: rescale == null ? 1 : rescale / videoFps!);
+  }
+
+  /// Recale le sous-titre téléchargé sur une piste de texte du flux, dont
+  /// les horaires sont justes : ses premières répliques, relevées pendant la
+  /// lecture, donnent le décalage. Il ne s'applique que si l'accord est net,
+  /// et jamais par-dessus un réglage fait à la main.
+  void _syncWithStream(String subtitle, {required double scale}) {
+    unawaited(_referenceCues?.cancel());
+    _referenceCues = null;
+    final reference = _session.referenceTextTrack;
+    if (reference == null) return;
+    final candidate = subripStarts(subtitle);
+    final starts = <Duration>[];
+    _referenceCues = _engine.referenceCueStarts(reference).listen((start) {
+      starts.add(start);
+      if (starts.length < _syncCues) return;
+      unawaited(_referenceCues?.cancel());
+      _referenceCues = null;
+      final sync = alignSubtitles(
+        reference: starts,
+        candidate: candidate,
+        scale: scale,
+      );
+      if (sync == null ||
+          sync.confidence < _syncConfidence ||
+          _manualDelay ||
+          !mounted) {
+        return;
+      }
+      unawaited(_setDelay(sync.offset));
+      _showNotice(context.l10n.subtitleAutoSynced(_formatDelay(sync.offset)));
+    });
+  }
+
+  Future<void> _setDelay(Duration delay) async {
+    _subtitleDelay = delay;
+    await _engine.setSubtitleDelay(delay);
+    await ref
+        .read(savedSubtitlesProvider)
+        .saveDelay(widget.target.item.contentKey, delay);
+  }
+
+  String _formatDelay(Duration delay) {
+    final number = (delay.inMilliseconds / 1000).toStringAsFixed(1);
+    final text = context.l10n.localeName == 'en'
+        ? number
+        : number.replaceAll('.', ',');
+    return '${delay > Duration.zero ? '+' : ''}$text s';
   }
 
   Future<String> _temporarySubtitle(String subtitle) async {
@@ -844,6 +921,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     if (saved == null || !mounted) return;
     _session.stopSubtitleTranslation();
     await _engine.loadSubtitleFile(saved.path);
+    await _engine.setSubtitleFrameRate(saved.fps);
     await _engine.setSubtitleDelay(saved.delay);
     _externalSubtitle = true;
     _subtitleDelay = saved.delay;
@@ -853,13 +931,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     context,
     initial: _subtitleDelay,
     onChanged: (delay) {
-      _subtitleDelay = delay;
-      unawaited(_engine.setSubtitleDelay(delay));
-      unawaited(
-        ref
-            .read(savedSubtitlesProvider)
-            .saveDelay(widget.target.item.contentKey, delay),
-      );
+      _manualDelay = true;
+      unawaited(_referenceCues?.cancel());
+      _referenceCues = null;
+      unawaited(_setDelay(delay));
     },
   );
 

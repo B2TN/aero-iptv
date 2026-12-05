@@ -1082,6 +1082,12 @@ abstract class AppLocalizations {
   /// **'Lecteur externe'**
   String get playerExternal;
 
+  /// No description provided for @subtitleAutoSynced.
+  ///
+  /// In fr, this message translates to:
+  /// **'Sous-titres recalés automatiquement ({offset})'**
+  String subtitleAutoSynced(String offset);
+
   /// No description provided for @playerSubtitlesSearch.
   ///
   /// In fr, this message translates to:

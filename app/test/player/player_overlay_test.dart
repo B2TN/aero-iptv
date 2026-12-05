@@ -4,6 +4,7 @@ import 'package:aero_iptv/app/app_state.dart';
 import 'package:aero_iptv/app/di/infrastructure_providers.dart';
 import 'package:aero_iptv/app/di/repository_providers.dart';
 import 'package:aero_iptv/app/platform/api_key_store.dart';
+import 'package:aero_iptv/app/platform/saved_subtitles.dart';
 import 'package:aero_iptv/design_system/components/progress_track.dart';
 import 'package:aero_iptv/features/media_detail/widgets/episode_lines.dart';
 import 'package:aero_iptv/features/player/player_target.dart';
@@ -75,6 +76,25 @@ final class _Engine implements PlaybackEngine {
   @override
   Future<void> setSubtitleDelay(Duration delay) async => delays.add(delay);
 
+  @override
+  Future<void> setSubtitleFrameRate(double? framesPerSecond) async =>
+      frameRates.add(framesPerSecond);
+
+  @override
+  Stream<Duration> referenceCueStarts(MediaTrack track) {
+    referenceTracks.add(track);
+    return referenceCues.stream;
+  }
+
+  /// Cadences données aux sous-titres, pistes suivies comme référence, et
+  /// leurs répliques, envoyées par le test.
+  final List<double?> frameRates = [];
+  final List<MediaTrack> referenceTracks = [];
+  // Vit autant que le test.
+  // ignore: close_sinks
+  final StreamController<Duration> referenceCues =
+      StreamController<Duration>.broadcast();
+
   /// Fichiers de sous-titres affichés, et décalages demandés.
   final List<String> loadedSubtitles = [];
   final List<Duration> delays = [];
@@ -93,6 +113,69 @@ final class _Translator implements SubtitleTranslator {
     List<String> texts, {
     required String language,
   }) async => [for (final text in texts) '$language:$text'];
+}
+
+/// Sous-titres gardés en mémoire : les tests n'écrivent pas sur le disque.
+final class _MemorySubtitles extends SavedSubtitles {
+  _MemorySubtitles() : super(null);
+
+  final Map<String, Duration> delays = {};
+
+  @override
+  Future<SavedSubtitle?> load(String contentKey) async => null;
+
+  @override
+  Future<String?> save(
+    String contentKey,
+    String subtitle, {
+    double? fps,
+  }) async => 'memoire/$contentKey.srt';
+
+  @override
+  Future<void> saveDelay(String contentKey, Duration delay) async =>
+      delays[contentKey] = delay;
+
+  @override
+  Future<void> forget(String contentKey) async => delays.remove(contentKey);
+}
+
+/// Un seul sous-titre trouvé, en avance de 2,4 s sur la vidéo.
+final class _ShiftedSubtitles implements SubtitleSearchRepository {
+  static const List<int> starts = [
+    61200,
+    64900,
+    66100,
+    70800,
+    75300,
+    77050,
+    82400,
+    86900,
+    90100,
+    94800,
+    99300,
+    101700,
+    108200,
+    113900,
+  ];
+
+  @override
+  Future<List<SubtitleResult>> search(SubtitleQuery query) async => const [
+    SubtitleResult(
+      id: '1',
+      source: SubtitleSource.openSubtitles,
+      language: 'fr',
+      release: 'Lagon.1080p.WEB',
+      address: 'https://s/1',
+      framesPerSecond: 23.976,
+    ),
+  ];
+
+  @override
+  Future<String> download(SubtitleResult result) async => [
+    for (final (index, ms) in starts.indexed)
+      '${index + 1}\n00:01:${((ms - 2400 - 60000) / 1000).toStringAsFixed(3).padLeft(6, '0').replaceAll('.', ',')}'
+          ' --> 00:03:00,000\nRéplique $index\n',
+  ].join('\n');
 }
 
 /// Une clé DeepL dont le quota est atteint : HTTP 456.
@@ -256,6 +339,7 @@ Future<_Engine> _pump(
   List<MediaChapter> chapters = const [],
   _NoProgress? progress,
   CatalogRepository? catalog,
+  SubtitleSearchRepository? subtitles,
 }) async {
   tester.view
     ..physicalSize = window
@@ -286,6 +370,10 @@ Future<_Engine> _pump(
         ),
         if (catalog != null)
           catalogRepositoryProvider.overrideWithValue(catalog),
+        if (subtitles != null)
+          subtitleSearchRepositoryProvider.overrideWithValue(subtitles),
+        videoFrameRateProvider.overrideWithValue((_) async => 23.976),
+        savedSubtitlesProvider.overrideWithValue(_MemorySubtitles()),
       ],
       child: WidgetsApp(
         navigatorKey: navigator,
@@ -1092,6 +1180,47 @@ void main() {
       expect(engine.selectedSubtitles, isEmpty);
       await _leave(tester);
     });
+  });
+
+  testWidgets('un sous-titre téléchargé se recale seul sur la piste du '
+      'flux', (tester) async {
+    final engine = await _pump(
+      tester,
+      _target(ContentKind.movie),
+      state: _withEnglishSubtitles,
+      subtitles: _ShiftedSubtitles(),
+    );
+    await tester.tap(find.text('Sous-titres'));
+    await tester.pump();
+    await tester.pump();
+    await tester.tap(find.text('Rechercher des sous-titres'));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump();
+    }
+    await tester.tap(find.text('Lagon.1080p.WEB'));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump();
+    }
+    expect(engine.loadedSubtitles, hasLength(1));
+    // Même cadence que la vidéo : rien à remettre à l'échelle.
+    expect(engine.frameRates.last, isNull);
+    // Une piste de texte du flux, quelle que soit sa langue : ses horaires
+    // sont justes.
+    expect(engine.referenceTracks, hasLength(1));
+
+    for (final ms in _ShiftedSubtitles.starts) {
+      engine.referenceCues.add(Duration(milliseconds: ms));
+    }
+    for (var i = 0; i < 4; i++) {
+      await tester.pump();
+    }
+
+    expect(engine.delays.last, const Duration(milliseconds: 2400));
+    expect(
+      find.text('Sous-titres recalés automatiquement (+2,4 s)'),
+      findsOneWidget,
+    );
+    await _leave(tester);
   });
 
   group('menu des sous-titres', () {
