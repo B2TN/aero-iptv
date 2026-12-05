@@ -80,10 +80,13 @@ final class MediaKitEngine implements PlaybackEngine {
   @override
   Stream<PlaybackState> get states => _states.stream;
 
+  /// Répliques de la piste affichée seulement. media_kit y ajoute celles de
+  /// la piste secondaire de mpv, qui sert de référence à la synchronisation
+  /// et ne doit jamais s'afficher ; il ne vide pas non plus cette seconde
+  /// ligne quand la piste secondaire est rendue.
   @override
-  Stream<String> get subtitleCues => player.stream.subtitle.map(
-    (lines) => lines.where((line) => line.isNotEmpty).join('\n'),
-  );
+  Stream<String> get subtitleCues =>
+      player.stream.subtitle.map((lines) => lines.isEmpty ? '' : lines.first);
 
   @override
   Future<void> open(PlaybackRequest request) async {
