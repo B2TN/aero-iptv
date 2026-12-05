@@ -160,6 +160,24 @@ final class MediaKitEngine implements PlaybackEngine {
   }
 
   @override
+  Future<void> loadSubtitleFile(String path) async {
+    if (_disposed) return;
+    await player.setSubtitleTrack(
+      mk.SubtitleTrack.uri(Uri.file(path).toString()),
+    );
+  }
+
+  @override
+  Future<void> setSubtitleDelay(Duration delay) async {
+    if (_disposed) return;
+    final native = player.platform! as mk.NativePlayer;
+    await native.setProperty(
+      'sub-delay',
+      (delay.inMilliseconds / Duration.millisecondsPerSecond).toString(),
+    );
+  }
+
+  @override
   Future<List<MediaChapter>> chapters() async {
     if (_disposed) return const [];
     final native = player.platform! as mk.NativePlayer;

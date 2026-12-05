@@ -34,6 +34,14 @@ abstract interface class PlaybackEngine {
   /// Active une piste de sous-titres, ou les désactive si [track] est `null`.
   Future<void> selectSubtitle(MediaTrack? track);
 
+  /// Affiche le fichier de sous-titres [path], au format SubRip, à la place
+  /// des pistes du flux.
+  Future<void> loadSubtitleFile(String path);
+
+  /// Décale les sous-titres affichés : un décalage positif les fait
+  /// apparaître plus tard.
+  Future<void> setSubtitleDelay(Duration delay);
+
   /// Chapitres déclarés par le fichier en cours, vides s'il n'en a pas. Ils ne
   /// sont connus qu'une fois sa durée connue.
   Future<List<MediaChapter>> chapters();

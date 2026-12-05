@@ -95,6 +95,14 @@ final class TmdbClient {
         : _imageUrl(_backdropBase, first['backdrop_path']);
   }
 
+  /// Identifiant IMDb du film ou de la série [tmdbId] de TMDB.
+  Future<String?> imdbId(ContentKind kind, int tmdbId) async {
+    final path = kind == ContentKind.movie ? 'movie' : 'tv';
+    final json = await _object('/3/$path/$tmdbId/external_ids', const {});
+    final id = json?['imdb_id'];
+    return id is String && id.startsWith('tt') ? id : null;
+  }
+
   /// Identifiant de la série nommée [title], d'après le premier résultat.
   Future<int?> seriesId(String title, {int? year}) async {
     final results = await _get('/3/search/tv', {
