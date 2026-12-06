@@ -601,8 +601,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get subtitleSyncing => 'Synchronisation des sous-titres…';
 
   @override
-  String get subtitleSyncFailed =>
-      'Recalage automatique impossible. Essayez Sous-titres › Synchroniser à l\'oreille.';
+  String get subtitleSyncFailed => 'Synchronisation automatique impossible';
 
   @override
   String subtitleAutoSynced(String offset) {

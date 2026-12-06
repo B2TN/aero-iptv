@@ -603,8 +603,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get subtitleSyncing => 'Sincronizando subtítulos…';
 
   @override
-  String get subtitleSyncFailed =>
-      'No se pudo sincronizar automáticamente. Pruebe Subtítulos › Sincronizar de oído.';
+  String get subtitleSyncFailed => 'Sincronización automática imposible';
 
   @override
   String subtitleAutoSynced(String offset) {

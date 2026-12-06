@@ -602,7 +602,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get subtitleSyncFailed =>
-      'Automatische Anpassung nicht möglich. Versuchen Sie Untertitel › Nach Gehör anpassen.';
+      'Automatische Synchronisierung nicht möglich';
 
   @override
   String subtitleAutoSynced(String offset) {

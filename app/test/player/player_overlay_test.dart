@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:aero_iptv/app/app_state.dart';
@@ -71,8 +72,26 @@ final class _Engine implements PlaybackEngine {
   /// Chapitres du fichier simulé.
   List<MediaChapter> chapterList = const [];
 
+  /// Comme mpv : le fichier chargé rejoint les pistes du lecteur.
   @override
-  Future<void> loadSubtitleFile(String path) async => loadedSubtitles.add(path);
+  Future<void> loadSubtitleFile(String path) async {
+    loadedSubtitles.add(path);
+    emit(
+      state.copyWith(
+        subtitleTracks: [
+          ...state.subtitleTracks,
+          MediaTrack(
+            id: 'fichier${loadedSubtitles.length}',
+            kind: MediaTrackKind.subtitle,
+            title: 'external',
+            language: 'auto',
+            codec: 'subrip',
+            external: true,
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Future<void> setSubtitleDelay(Duration delay) async => delays.add(delay);
@@ -140,8 +159,15 @@ final class _MemorySubtitles extends SavedSubtitles {
 
   final Map<String, Duration> delays = {};
 
+  /// Contenus dont le décalage a été réglé à la main.
+  final Set<String> manual = {};
+
+  /// Sous-titre à rendre au prochain chargement, comme une lecture
+  /// précédente l'aurait gardé.
+  SavedSubtitle? saved;
+
   @override
-  Future<SavedSubtitle?> load(String contentKey) async => null;
+  Future<SavedSubtitle?> load(String contentKey) async => saved;
 
   @override
   Future<String?> save(
@@ -151,8 +177,18 @@ final class _MemorySubtitles extends SavedSubtitles {
   }) async => 'memoire/$contentKey.srt';
 
   @override
-  Future<void> saveDelay(String contentKey, Duration delay) async =>
-      delays[contentKey] = delay;
+  Future<void> saveDelay(
+    String contentKey,
+    Duration delay, {
+    bool manual = false,
+  }) async {
+    delays[contentKey] = delay;
+    if (manual) {
+      this.manual.add(contentKey);
+    } else {
+      this.manual.remove(contentKey);
+    }
+  }
 
   @override
   Future<void> forget(String contentKey) async => delays.remove(contentKey);
@@ -243,6 +279,14 @@ final class _SpokenSubtitles implements SubtitleSearchRepository {
           '${cue.text}\n',
   ].join('\n');
 }
+
+const SubtitleResult _anyResult = SubtitleResult(
+  id: '2',
+  source: SubtitleSource.openSubtitles,
+  language: 'fr',
+  release: 'Lagon.VOSTFR',
+  address: 'https://s/2',
+);
 
 /// 90 s de son à partir de 2 minutes, où l'on parle quand les répliques
 /// décalées de [shift] s'affichent.
@@ -421,6 +465,7 @@ Future<_Engine> _pump(
   _NoProgress? progress,
   CatalogRepository? catalog,
   SubtitleSearchRepository? subtitles,
+  _MemorySubtitles? saved,
 }) async {
   tester.view
     ..physicalSize = window
@@ -454,7 +499,7 @@ Future<_Engine> _pump(
         if (subtitles != null)
           subtitleSearchRepositoryProvider.overrideWithValue(subtitles),
         videoFrameRateProvider.overrideWithValue((_) async => 23.976),
-        savedSubtitlesProvider.overrideWithValue(_MemorySubtitles()),
+        savedSubtitlesProvider.overrideWithValue(saved ?? _MemorySubtitles()),
       ],
       child: WidgetsApp(
         navigatorKey: navigator,
@@ -1360,7 +1405,7 @@ void main() {
       expect(engine.listenCalls, 1);
       expect(engine.delays.where((delay) => delay != Duration.zero), isEmpty);
       expect(
-        find.textContaining('Recalage automatique impossible'),
+        find.textContaining('Synchronisation automatique impossible'),
         findsOneWidget,
       );
       expect(find.text('Synchronisation des sous-titres…'), findsNothing);
@@ -1663,10 +1708,7 @@ void main() {
 
       expect(engine.delays.where((delay) => delay != Duration.zero), isEmpty);
       expect(
-        find.text(
-          'Recalage automatique impossible. Essayez Sous-titres › '
-          "Synchroniser à l'oreille.",
-        ),
+        find.text('Synchronisation automatique impossible'),
         findsOneWidget,
       );
       expect(find.text('Synchronisation des sous-titres…'), findsNothing);
@@ -1694,6 +1736,188 @@ void main() {
       expect(engine.listenCalls, 0);
       expect(engine.delays.last, const Duration(milliseconds: 100));
       await _leave(tester);
+    });
+
+    testWidgets('un second choix ne se cale pas sur le premier sous-titre', (
+      tester,
+    ) async {
+      final engine = await chooseSubtitle(
+        tester,
+        listenings: [
+          _voice(const Duration(milliseconds: 2400)),
+          _voice(const Duration(milliseconds: 2400)),
+        ],
+      );
+      await play(tester, 5);
+      expect(engine.delays.last, const Duration(milliseconds: 2400));
+
+      // Le sous-titre chargé figure parmi les pistes du lecteur, mais ni le
+      // menu ni la synchro ne le prennent pour une piste du flux.
+      await openSubtitleMenu(tester, 'Rechercher des sous-titres');
+      for (var i = 0; i < 4; i++) {
+        await tester.pump();
+      }
+      await tester.tap(find.text('Lagon.VOSTFR'));
+      for (var i = 0; i < 6; i++) {
+        await tester.pump();
+      }
+      expect(engine.state.subtitleTracks, hasLength(2));
+      expect(engine.referenceTracks, isEmpty);
+      expect(find.text('Synchronisation des sous-titres…'), findsOneWidget);
+
+      await play(tester, 5);
+      expect(engine.listenCalls, 2);
+      expect(engine.delays.last, const Duration(milliseconds: 2400));
+      expect(
+        engine.delays.where((delay) => delay == Duration.zero),
+        hasLength(2),
+        reason: 'seulement la remise à zéro de chaque chargement',
+      );
+
+      // Le menu ne présente pas le fichier comme une piste du flux.
+      if (find.text('Sous-titres').evaluate().isEmpty) {
+        await tester.tapAt(const Offset(960, 300));
+        await tester.pump();
+        await tester.pump();
+      }
+      await tester.tap(find.text('Sous-titres'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.textContaining('external'), findsNothing);
+      expect(find.text('Décalage des sous-titres'), findsOneWidget);
+      await _press(tester, LogicalKeyboardKey.escape);
+      await _leave(tester);
+    });
+
+    testWidgets('après un échec, la synchro à l oreille se propose sur la '
+        'vidéo', (tester) async {
+      final engine = await chooseSubtitle(tester);
+      await play(tester, 5);
+      expect(engine.listenCalls, 1);
+      expect(
+        find.textContaining('Synchronisation automatique impossible'),
+        findsOneWidget,
+      );
+
+      // Commandes fermées, le bouton reste posé et prend le focus.
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pump();
+      expect(find.text('Pause'), findsNothing);
+      expect(find.text("Synchroniser à l'oreille"), findsOneWidget);
+      expect(_focusIsVisible(tester), isTrue);
+
+      engine.exactPosition = const Duration(minutes: 2);
+      await _press(tester, LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(find.byKey(const ValueKey('earLine')), findsOneWidget);
+      await _press(tester, LogicalKeyboardKey.escape);
+      await _leave(tester);
+    });
+
+    testWidgets('le bouton de synchro à l oreille part au bout de 10 s', (
+      tester,
+    ) async {
+      await chooseSubtitle(tester);
+      await play(tester, 5);
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pump();
+      expect(find.text("Synchroniser à l'oreille"), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump();
+      expect(find.text("Synchroniser à l'oreille"), findsNothing);
+      await _leave(tester);
+    });
+
+    group('sous-titre repris d une lecture précédente', () {
+      Future<_Engine> resume(
+        WidgetTester tester, {
+        required bool manual,
+        List<SpeechListening> listenings = const [],
+      }) async {
+        final file = File(
+          '${Directory.systemTemp.createTempSync('aero_test').path}/garde.srt',
+        )..writeAsStringSync(await _SpokenSubtitles().download(_anyResult));
+        addTearDown(() => file.parent.deleteSync(recursive: true));
+        final saved = _MemorySubtitles()
+          ..saved = (
+            path: file.path,
+            delay: Duration.zero,
+            fps: null,
+            manual: manual,
+          );
+        // Les pistes connues, le sous-titre gardé revient.
+        final engine = await _pump(
+          tester,
+          _target(ContentKind.movie),
+          state: const PlaybackState(
+            status: PlaybackStatus.playing,
+            position: Duration(minutes: 2),
+            duration: Duration(minutes: 40),
+            tracksReady: true,
+          ),
+          subtitles: _SpokenSubtitles(),
+          saved: saved,
+        );
+        engine.listenings.addAll(listenings);
+        // Le sous-titre revient un instant après le début, lu sur le disque.
+        await tester.pump(const Duration(seconds: 1));
+        for (var i = 0; i < 10; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 30)),
+          );
+          await tester.pump();
+        }
+        expect(engine.loadedSubtitles, hasLength(1));
+        return engine;
+      }
+
+      testWidgets('un décalage trouvé seul est revérifié sans mention', (
+        tester,
+      ) async {
+        final engine = await resume(
+          tester,
+          manual: false,
+          listenings: [_voice(const Duration(milliseconds: 2400))],
+        );
+        expect(find.text('Synchronisation des sous-titres…'), findsNothing);
+
+        await play(tester, 5);
+        expect(engine.listenCalls, 1);
+        expect(engine.delays.last, const Duration(milliseconds: 2400));
+        // Le faux 0 s d'une version précédente est corrigé, et se voit.
+        expect(
+          find.text('Sous-titres recalés automatiquement (+2,4 s)'),
+          findsOneWidget,
+        );
+        await _leave(tester);
+      });
+
+      testWidgets('un décalage réglé à la main reste tel quel', (tester) async {
+        final engine = await resume(
+          tester,
+          manual: true,
+          listenings: [_voice(const Duration(milliseconds: 2400))],
+        );
+        await play(tester, 30);
+        expect(engine.listenCalls, 0);
+        expect(engine.referenceTracks, isEmpty);
+        await _leave(tester);
+      });
+
+      testWidgets('une vérification ratée ne dit rien', (tester) async {
+        final engine = await resume(tester, manual: false);
+        await play(tester, 5);
+        expect(engine.listenCalls, 1);
+        expect(
+          find.textContaining('Synchronisation automatique impossible'),
+          findsNothing,
+        );
+        await tester.pump(const Duration(seconds: 6));
+        await tester.pump();
+        expect(find.text("Synchroniser à l'oreille"), findsNothing);
+        await _leave(tester);
+      });
     });
 
     group('à l oreille', () {

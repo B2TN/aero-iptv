@@ -165,7 +165,7 @@
   "playerNowPlaying": "Reproduciendo",
   "playerExternal": "Reproductor externo",
   "subtitleSyncing": "Sincronizando subtítulos…",
-  "subtitleSyncFailed": "No se pudo sincronizar automáticamente. Pruebe Subtítulos › Sincronizar de oído.",
+  "subtitleSyncFailed": "Sincronización automática imposible",
   "subtitleAutoSynced": "Subtítulos sincronizados automáticamente ({offset})",
   "subtitleSyncReportTrack": "Última sincronización automática: {offset}, con la pista de texto del flujo.",
   "subtitleSyncReportVoice": "Última sincronización automática: {offset}, con las voces ({excerpts}, {seconds} s de cálculo).",

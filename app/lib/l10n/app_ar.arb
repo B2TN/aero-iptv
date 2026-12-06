@@ -165,7 +165,7 @@
   "playerNowPlaying": "قيد التشغيل",
   "playerExternal": "مشغل خارجي",
   "subtitleSyncing": "جارٍ مزامنة الترجمة…",
-  "subtitleSyncFailed": "تعذرت المزامنة التلقائية. جرّب الترجمة › المزامنة بالأذن.",
+  "subtitleSyncFailed": "تعذرت المزامنة التلقائية",
   "subtitleAutoSynced": "تمت مزامنة الترجمة تلقائيًا ({offset})",
   "subtitleSyncReportTrack": "آخر مزامنة تلقائية: {offset}، على مسار النص في البث.",
   "subtitleSyncReportVoice": "آخر مزامنة تلقائية: {offset}، على الأصوات ({excerpts}، {seconds} ث من الحساب).",

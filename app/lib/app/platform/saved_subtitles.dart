@@ -2,7 +2,17 @@ import 'dart:convert';
 import 'dart:io';
 
 /// Sous-titre gardé pour un film ou un épisode, avec son recalage.
-typedef SavedSubtitle = ({String path, Duration delay, double? fps});
+///
+/// `manual` : le décalage a été réglé à la main. Sinon, il a été trouvé
+/// automatiquement, ou gardé par une version antérieure qui ne le disait pas.
+typedef SavedSubtitle = ({
+  String path,
+  Duration delay,
+  double? fps,
+  bool manual,
+});
+
+typedef _Timing = ({Duration delay, double? fps, bool manual});
 
 /// Sous-titres téléchargés, gardés par contenu : la lecture suivante du même
 /// film ou du même épisode les recharge, avec leur décalage.
@@ -26,22 +36,28 @@ class SavedSubtitles {
     final text = _file(contentKey, 'srt');
     if (text == null || !await text.exists()) return null;
     final timing = await _timing(contentKey);
-    return (path: text.path, delay: timing.delay, fps: timing.fps);
+    return (
+      path: text.path,
+      delay: timing.delay,
+      fps: timing.fps,
+      manual: timing.manual,
+    );
   }
 
-  Future<({Duration delay, double? fps})> _timing(String contentKey) async {
+  Future<_Timing> _timing(String contentKey) async {
     try {
       final json = jsonDecode(await _file(contentKey, 'json')!.readAsString());
       if (json is Map<String, dynamic>) {
         return (
           delay: Duration(milliseconds: (json['delayMs'] as int?) ?? 0),
           fps: (json['fps'] as num?)?.toDouble(),
+          manual: json['manual'] == true,
         );
       }
     } on Object {
       // Sans réglage lisible, le sous-titre revient sans recalage.
     }
-    return (delay: Duration.zero, fps: null);
+    return (delay: Duration.zero, fps: null, manual: false);
   }
 
   /// Garde [subtitle] pour [contentKey] et retourne le chemin du fichier.
@@ -60,19 +76,33 @@ class SavedSubtitles {
     return file.path;
   }
 
-  Future<void> saveDelay(String contentKey, Duration delay) async =>
-      _writeTiming(contentKey, delay, (await _timing(contentKey)).fps);
+  /// [manual] : réglé à la main, ce décalage ne sera pas revérifié.
+  Future<void> saveDelay(
+    String contentKey,
+    Duration delay, {
+    bool manual = false,
+  }) async => _writeTiming(
+    contentKey,
+    delay,
+    (await _timing(contentKey)).fps,
+    manual: manual,
+  );
 
   Future<void> _writeTiming(
     String contentKey,
     Duration delay,
-    double? fps,
-  ) async {
+    double? fps, {
+    bool manual = false,
+  }) async {
     final file = _file(contentKey, 'json');
     if (file == null) return;
     await file.parent.create(recursive: true);
     await file.writeAsString(
-      jsonEncode({'delayMs': delay.inMilliseconds, 'fps': ?fps}),
+      jsonEncode({
+        'delayMs': delay.inMilliseconds,
+        'fps': ?fps,
+        if (manual) 'manual': true,
+      }),
     );
   }
 

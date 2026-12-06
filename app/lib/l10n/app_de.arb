@@ -165,7 +165,7 @@
   "playerNowPlaying": "Läuft gerade",
   "playerExternal": "Externer Player",
   "subtitleSyncing": "Untertitel werden synchronisiert…",
-  "subtitleSyncFailed": "Automatische Anpassung nicht möglich. Versuchen Sie Untertitel › Nach Gehör anpassen.",
+  "subtitleSyncFailed": "Automatische Synchronisierung nicht möglich",
   "subtitleAutoSynced": "Untertitel automatisch angepasst ({offset})",
   "subtitleSyncReportTrack": "Letzte automatische Anpassung: {offset}, anhand der Textspur des Streams.",
   "subtitleSyncReportVoice": "Letzte automatische Anpassung: {offset}, anhand der Stimmen ({excerpts}, {seconds} s Rechenzeit).",

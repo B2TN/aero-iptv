@@ -270,7 +270,7 @@
   "@playerNowPlaying": {"description": "Épisode en cours, dans le choix des épisodes."},
   "playerExternal": "Lecteur externe",
   "subtitleSyncing": "Synchronisation des sous-titres…",
-  "subtitleSyncFailed": "Recalage automatique impossible. Essayez Sous-titres › Synchroniser à l'oreille.",
+  "subtitleSyncFailed": "Synchronisation automatique impossible",
   "subtitleAutoSynced": "Sous-titres recalés automatiquement ({offset})",
   "@subtitleAutoSynced": {
     "placeholders": {

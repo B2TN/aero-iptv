@@ -1097,7 +1097,7 @@ abstract class AppLocalizations {
   /// No description provided for @subtitleSyncFailed.
   ///
   /// In fr, this message translates to:
-  /// **'Recalage automatique impossible. Essayez Sous-titres › Synchroniser à l\'oreille.'**
+  /// **'Synchronisation automatique impossible'**
   String get subtitleSyncFailed;
 
   /// No description provided for @subtitleAutoSynced.

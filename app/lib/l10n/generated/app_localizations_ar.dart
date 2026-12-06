@@ -598,8 +598,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get subtitleSyncing => 'جارٍ مزامنة الترجمة…';
 
   @override
-  String get subtitleSyncFailed =>
-      'تعذرت المزامنة التلقائية. جرّب الترجمة › المزامنة بالأذن.';
+  String get subtitleSyncFailed => 'تعذرت المزامنة التلقائية';
 
   @override
   String subtitleAutoSynced(String offset) {

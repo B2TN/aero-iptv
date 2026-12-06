@@ -94,6 +94,10 @@ const Duration _connectionRetryDelay = Duration(seconds: 3);
 /// début du passage ou l'ouverture des commandes.
 const Duration _promptDuration = Duration(seconds: 7);
 
+/// Après un recalage automatique impossible, « Synchroniser à l'oreille »
+/// reste proposé sur la vidéo pendant ce temps.
+const Duration _earOfferDuration = Duration(seconds: 10);
+
 const double _maxVolume = 100;
 const double _seekBarHeight = 36;
 
@@ -102,7 +106,8 @@ String _two(int number) => number.toString().padLeft(2, '0');
 String _timeOfDay(DateTime time) => '${_two(time.hour)}:${_two(time.minute)}';
 
 /// Action proposée sur la vidéo, sans ouvrir les commandes.
-enum _EpisodeAction { skipIntro, nextEpisode }
+/// Bouton posé sur la vidéo, commandes fermées.
+enum _VideoAction { skipIntro, nextEpisode, syncByEar }
 
 /// Écran de lecture.
 ///
@@ -203,11 +208,19 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   bool _segmentsRequested = false;
 
   /// Bouton proposé, pendant [_promptDuration].
-  _EpisodeAction? _prompt;
+  _VideoAction? _prompt;
   Timer? _promptTimer;
 
+  /// « Synchroniser à l'oreille » proposé sur la vidéo, après un échec.
+  bool _earOffer = false;
+
+  /// Vérification d'un sous-titre repris d'une lecture précédente : elle ne
+  /// s'annonce pas, et ne se signale que si elle change le décalage.
+  bool _verifying = false;
+  Timer? _earOfferTimer;
+
   /// Passage où se trouvait la lecture au dernier état reçu.
-  _EpisodeAction? _lastSegment;
+  _VideoAction? _lastSegment;
 
   /// Flux en cours, interrogé directement si son ouverture échoue.
   ResolvedStream? _stream;
@@ -264,6 +277,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     _seekTimer?.cancel();
     _retryTimer?.cancel();
     _promptTimer?.cancel();
+    _earOfferTimer?.cancel();
     unawaited(_referenceCues?.cancel());
     _syncClock?.cancel();
     _speechSync?.stop();
@@ -452,8 +466,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       _hideOverlay();
       return true;
     }
-    if (_floatingAction != null) {
-      _withdraw();
+    if (_floatingAction case final action?) {
+      if (action == _VideoAction.syncByEar) {
+        _withdrawEarOffer();
+      } else {
+        _withdraw();
+      }
       _rootNode.requestFocus();
       return true;
     }
@@ -611,7 +629,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   }
 
   /// Passage en cours de lecture, s'il appelle un bouton.
-  _EpisodeAction? get _segmentAction {
+  _VideoAction? get _segmentAction {
     final started =
         _state.status == PlaybackStatus.playing ||
         _state.status == PlaybackStatus.paused;
@@ -622,18 +640,18 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     if (_next != null &&
         credits != null &&
         credits.contains(position, duration)) {
-      return _EpisodeAction.nextEpisode;
+      return _VideoAction.nextEpisode;
     }
     final intro = _segments.intro;
     if (!_introSkipped && intro != null && intro.contains(position, duration)) {
-      return _EpisodeAction.skipIntro;
+      return _VideoAction.skipIntro;
     }
     return null;
   }
 
   /// Bouton affiché en ce moment : celui du passage en cours, pendant les
   /// [_promptDuration] qui suivent son début ou l'ouverture des commandes.
-  _EpisodeAction? get _shownAction {
+  _VideoAction? get _shownAction {
     final segment = _segmentAction;
     return segment != null && segment == _prompt ? segment : null;
   }
@@ -650,7 +668,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     }
   }
 
-  void _propose(_EpisodeAction action) {
+  void _propose(_VideoAction action) {
     _promptTimer?.cancel();
     setState(() => _prompt = action);
     if (!_overlayVisible) _focusPrompt();
@@ -681,13 +699,39 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     unawaited(Navigator.of(context).pushReplacement(playerRoute(next)));
   }
 
-  /// Commandes fermées, le bouton reste posé sur la vidéo.
-  _EpisodeAction? get _floatingAction => _overlayVisible ? null : _shownAction;
+  /// Commandes fermées, le bouton reste posé sur la vidéo : celui du passage
+  /// en cours, sinon la synchro à l'oreille proposée après un échec.
+  _VideoAction? get _floatingAction => _overlayVisible
+      ? null
+      : _shownAction ?? (_earOffer ? _VideoAction.syncByEar : null);
 
-  void _run(_EpisodeAction action) => switch (action) {
-    _EpisodeAction.skipIntro => _skipIntro(),
-    _EpisodeAction.nextEpisode => _openNext(),
+  void _run(_VideoAction action) => switch (action) {
+    _VideoAction.skipIntro => _skipIntro(),
+    _VideoAction.nextEpisode => _openNext(),
+    _VideoAction.syncByEar => _acceptEarOffer(),
   };
+
+  /// Propose « Synchroniser à l'oreille » sur la vidéo, sans ouvrir les
+  /// commandes : OK l'ouvre, Retour ou le temps le retirent.
+  void _offerEarSync() {
+    _earOfferTimer?.cancel();
+    setState(() => _earOffer = true);
+    if (!_overlayVisible) _focusPrompt();
+    _earOfferTimer = Timer(_earOfferDuration, () {
+      if (mounted) _withdrawEarOffer();
+    });
+  }
+
+  void _withdrawEarOffer() {
+    _earOfferTimer?.cancel();
+    if (_earOffer) setState(() => _earOffer = false);
+  }
+
+  void _acceptEarOffer() {
+    _withdrawEarOffer();
+    _rootNode.requestFocus();
+    unawaited(_syncByEar());
+  }
 
   void _setVolume(double level) {
     _scheduleHide();
@@ -801,7 +845,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   /// traduire, et toujours « Rechercher des sous-titres ». Un sous-titre
   /// téléchargé ajoute le réglage de son décalage et la synchro à l'oreille.
   Future<void> _chooseSubtitles() async {
-    final tracks = _state.subtitleTracks;
+    // Le sous-titre téléchargé figure aussi parmi les pistes du lecteur : il
+    // a ses propres entrées, plus bas.
+    final tracks = _state.subtitleTracks
+        .where((track) => !track.external)
+        .toList(growable: false);
     final l10n = context.l10n;
     final canTranslate =
         ref.read(subtitleTranslatorProvider) != null && _session.hasTextTracks;
@@ -927,6 +975,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     _externalScale = rescale == null ? 1 : rescale / videoFps!;
     _trackSyncOffset = null;
     _speechReport = null;
+    _verifying = false;
     _diag(
       'sous-titre choisi « ${result.release} » (${result.source.name}, '
       '${result.language}) : ${cues.length} répliques'
@@ -1032,7 +1081,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       }
     }
 
-    setState(() => _syncing = true);
+    setState(() => _syncing = !_verifying);
     _referenceCues = _engine.referenceCueStarts(reference).listen((start) {
       starts.add(start.inMilliseconds);
       if (starts.length >= _syncCues) conclude();
@@ -1064,7 +1113,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       note: (message) => _diag('voix, $message'),
     );
     _speechSync = session;
-    setState(() => _syncing = true);
+    setState(() => _syncing = !_verifying);
     _syncClock = Timer.periodic(_syncTick, (_) {
       if (_state.status != PlaybackStatus.playing) return;
       unawaited(session.tick(_state.position, step: _syncTick));
@@ -1085,11 +1134,17 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
           'sous-titre laissé tel quel',
         );
         _stopSync();
+        // Une vérification ratée laisse le décalage gardé, sans bruit.
+        if (_verifying) {
+          _verifying = false;
+          return;
+        }
         _showSyncOutcome(
           l10n.subtitleSyncFailed,
           icon: Icons.info_outline_rounded,
           duration: _syncNoticeDuration,
         );
+        _offerEarSync();
     }
   }
 
@@ -1098,7 +1153,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   void _applyAutoDelay(Duration offset, {required bool first}) {
     final change = (offset - _subtitleDelay).abs();
     unawaited(_setDelay(offset));
-    final shown = first || change >= _syncNoticeGap;
+    final shown = (first && !_verifying) || change >= _syncNoticeGap;
+    _verifying = false;
     _diag(
       'décalage appliqué ${_logOffset(offset)} '
       '(${first ? 'premier' : 'correction de ${_logTime(change)}'}'
@@ -1154,12 +1210,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     return l10n.subtitleSyncReportFailed(reason, excerpts, seconds);
   }
 
-  Future<void> _setDelay(Duration delay) async {
+  /// [manual] : réglé à la main, le décalage ne sera pas revérifié à la
+  /// prochaine lecture.
+  Future<void> _setDelay(Duration delay, {bool manual = false}) async {
     _subtitleDelay = delay;
     await _engine.setSubtitleDelay(delay);
     await ref
         .read(savedSubtitlesProvider)
-        .saveDelay(widget.target.item.contentKey, delay);
+        .saveDelay(widget.target.item.contentKey, delay, manual: manual);
   }
 
   /// Espace insécable : « 2,4 s » ne se coupe pas en fin de ligne.
@@ -1197,20 +1255,29 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     await _engine.setSubtitleDelay(saved.delay);
     _externalSubtitle = true;
     _subtitleDelay = saved.delay;
-    _diag(
-      'sous-titre gardé rechargé avec son décalage '
-      '${_logOffset(saved.delay)}, sans nouvelle synchro',
-    );
-    // Pour la synchro à l'oreille ; le décalage gardé, lui, reste tel quel.
+    _manualDelay = saved.manual;
     final fps = saved.fps;
     final videoFps = fps == null
         ? null
         : await ref.read(videoFrameRateProvider)(_engine);
     _externalScale = fps != null && videoFps != null ? fps / videoFps : 1;
+    String? subtitle;
     try {
-      _externalCues = subripCues(await File(saved.path).readAsString());
+      subtitle = await File(saved.path).readAsString();
+      _externalCues = subripCues(subtitle);
     } on Exception {
       _externalCues = null;
+    }
+    _diag(
+      'sous-titre gardé rechargé avec son décalage '
+      '${_logOffset(saved.delay)}'
+      '${saved.manual ? ' réglé à la main, gardé tel quel' : ', revérifié'}',
+    );
+    // Un décalage trouvé seul est revérifié sans bruit : il a pu être faux,
+    // comme les « 0 s » des versions 0.3.2 à 0.3.4. Réglé à la main, il reste.
+    if (subtitle != null && !saved.manual && mounted) {
+      _verifying = true;
+      _syncWithStream(subtitle, scale: _externalScale);
     }
   }
 
@@ -1222,7 +1289,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       if (!_manualDelay) _diag('réglage à la main : synchro arrêtée');
       _manualDelay = true;
       _stopSync();
-      unawaited(_setDelay(delay));
+      unawaited(_setDelay(delay, manual: true));
     },
   );
 
@@ -1246,7 +1313,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     _diag('synchro à l’oreille : ${_logOffset(delay)}, synchro arrêtée');
     _manualDelay = true;
     _stopSync();
-    unawaited(_setDelay(delay));
+    unawaited(_setDelay(delay, manual: true));
     _showNotice(context.l10n.subtitleEarApplied(_formatDelay(delay)));
   }
 
@@ -1470,10 +1537,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                             ? _chooseAudio
                             : null,
                         onSubtitles: isLive ? null : _chooseSubtitles,
-                        onSkipIntro: shown == _EpisodeAction.skipIntro
+                        onSkipIntro: shown == _VideoAction.skipIntro
                             ? _skipIntro
                             : null,
-                        onNextEpisode: shown == _EpisodeAction.nextEpisode
+                        onNextEpisode: shown == _VideoAction.nextEpisode
                             ? _openNext
                             : null,
                         fullscreen: fullscreen?.isActive,
@@ -1483,9 +1550,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                     ? _FloatingAction(
                         focusNode: _promptNode,
                         label: switch (floating) {
-                          _EpisodeAction.skipIntro => l10n.playerSkipIntro,
-                          _EpisodeAction.nextEpisode => l10n.playerNextEpisode,
+                          _VideoAction.skipIntro => l10n.playerSkipIntro,
+                          _VideoAction.nextEpisode => l10n.playerNextEpisode,
+                          _VideoAction.syncByEar => l10n.subtitleSyncByEar,
                         },
+                        icon: floating == _VideoAction.syncByEar
+                            ? Icons.hearing_rounded
+                            : Icons.skip_next,
                         onSelect: () => _run(floating),
                       )
                     : const SizedBox.shrink(),
@@ -1541,11 +1612,13 @@ class _SyncMention extends StatelessWidget {
 class _FloatingAction extends StatelessWidget {
   const _FloatingAction({
     required this.label,
+    required this.icon,
     required this.onSelect,
     required this.focusNode,
   });
 
   final String label;
+  final IconData icon;
   final VoidCallback onSelect;
   final FocusNode focusNode;
 
@@ -1560,7 +1633,7 @@ class _FloatingAction extends StatelessWidget {
       ),
       child: AeroButton(
         label: label,
-        icon: Icons.skip_next,
+        icon: icon,
         focusNode: focusNode,
         onSelect: onSelect,
       ),
