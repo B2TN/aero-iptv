@@ -76,6 +76,10 @@ final class FakeEngine implements PlaybackEngine {
   Stream<Duration> referenceCueStarts(MediaTrack track) => const Stream.empty();
 
   @override
+  Future<SpeechListening> listenToSpeech() async =>
+      const SpeechListening.failed(SpeechFailure.unsupported);
+
+  @override
   Future<List<MediaChapter>> chapters() async => const [];
 
   @override

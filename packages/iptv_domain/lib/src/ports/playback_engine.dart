@@ -2,6 +2,7 @@ import '../entities/media_segments.dart';
 import '../entities/media_track.dart';
 import '../entities/playback_request.dart';
 import '../entities/playback_state.dart';
+import '../usecases/speech_alignment.dart';
 
 /// Contrat du moteur vidéo.
 ///
@@ -50,6 +51,10 @@ abstract interface class PlaybackEngine {
   /// être affichée, à mesure que la lecture avance. Annuler l'abonnement
   /// cesse de la suivre.
   Stream<Duration> referenceCueStarts(MediaTrack track);
+
+  /// Écoute le son du film autour de la position de lecture, et en retourne
+  /// les passages parlés, dans le temps du lecteur.
+  Future<SpeechListening> listenToSpeech();
 
   /// Chapitres déclarés par le fichier en cours, vides s'il n'en a pas. Ils ne
   /// sont connus qu'une fois sa durée connue.

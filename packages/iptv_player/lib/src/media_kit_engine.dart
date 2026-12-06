@@ -28,16 +28,22 @@ void initializePlaybackEngine({String? libmpv}) =>
 /// Une instance correspond à un écran de lecture. Elle peut enchaîner plusieurs
 /// flux, puis doit être libérée avec [dispose].
 final class MediaKitEngine implements PlaybackEngine {
-  MediaKitEngine({MemoryTier tier = MemoryTier.standard})
-    : _tier = tier,
-      player = mk.Player(
-        configuration: mk.PlayerConfiguration(
-          title: 'Aero IPTV',
-          bufferSize: tier.forwardBytes,
-          // Seules les erreurs sont demandées, et leur texte n'est pas gardé.
-          logLevel: mk.MPVLogLevel.error,
-        ),
-      ) {
+  ///
+  /// [ffmpegDirectory] désigne le FFmpeg de Windows qui sert à écouter le son,
+  /// pour les tests ; sinon il est cherché à côté de l'application.
+  MediaKitEngine({
+    MemoryTier tier = MemoryTier.standard,
+    String? ffmpegDirectory,
+  }) : _tier = tier,
+       _ffmpegDirectory = ffmpegDirectory,
+       player = mk.Player(
+         configuration: mk.PlayerConfiguration(
+           title: 'Aero IPTV',
+           bufferSize: tier.forwardBytes,
+           // Seules les erreurs sont demandées, et leur texte n'est pas gardé.
+           logLevel: mk.MPVLogLevel.error,
+         ),
+       ) {
     final stream = player.stream;
     _subscriptions.addAll([
       stream.position.listen(_onPosition),
@@ -52,6 +58,7 @@ final class MediaKitEngine implements PlaybackEngine {
   }
 
   final MemoryTier _tier;
+  final String? _ffmpegDirectory;
 
   /// Lecteur sous-jacent, réservé à `VideoSurface`.
   final mk.Player player;
@@ -69,6 +76,9 @@ final class MediaKitEngine implements PlaybackEngine {
 
   /// Relais des flux, créé à la première ouverture.
   StreamRelay? _relay;
+
+  /// Vrai si le flux en cours passe par le relais.
+  bool _relayed = false;
 
   /// Vrai dès que la position avance. `playing` ne suffit pas : media_kit le
   /// passe à vrai dès l'ouverture, avant la moindre donnée reçue.
@@ -109,6 +119,7 @@ final class MediaKitEngine implements PlaybackEngine {
     final stream = request.stream;
     final address = await _addressOf(request);
     if (_disposed) return;
+    _relayed = address != stream.url;
     await player.open(
       mk.Media(
         address,
@@ -128,6 +139,8 @@ final class MediaKitEngine implements PlaybackEngine {
     if (!StreamRelay.canCarry(stream.url)) return stream.url;
     final relay = _relay ??= await StreamRelay.start(
       windowBytes: _tier.relayWindowBytes,
+      endsBytes: _tier.relayEndsBytes,
+      ffmpegDirectory: _ffmpegDirectory,
     );
     // L'écran a pu se fermer pendant le démarrage du relais.
     if (_disposed) {
@@ -244,6 +257,29 @@ final class MediaKitEngine implements PlaybackEngine {
       },
     );
     return controller.stream;
+  }
+
+  @override
+  Future<SpeechListening> listenToSpeech() async {
+    final relay = _relay;
+    if (_disposed || relay == null || !_relayed) {
+      return const SpeechListening.failed(SpeechFailure.unsupported);
+    }
+    final native = player.platform! as mk.NativePlayer;
+    final double start;
+    final int? index;
+    try {
+      // Le lecteur compte le temps depuis le début du fichier, et numérote
+      // les pistes à sa façon : ff-index est leur rang dans le fichier.
+      start =
+          double.tryParse(await native.getProperty('demuxer-start-time')) ?? 0;
+      index = int.tryParse(
+        await native.getProperty('current-tracks/audio/ff-index'),
+      );
+    } on Object {
+      return const SpeechListening.failed(SpeechFailure.unsupported);
+    }
+    return relay.listen(streamIndex: index, startSeconds: start);
   }
 
   @override

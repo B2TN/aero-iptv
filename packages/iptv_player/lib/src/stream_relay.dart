@@ -6,6 +6,10 @@ import 'dart:typed_data';
 
 import 'package:iptv_domain/iptv_domain.dart';
 
+import 'ffmpeg.dart';
+import 'file_ends.dart';
+import 'speech_listener.dart';
+
 /// Code renvoyé par les panneaux quand toutes les connexions sont occupées.
 const int _connectionsFull = 458;
 
@@ -42,6 +46,23 @@ const List<String> _requestHeaders = [
 
 enum _Command { release, close }
 
+/// Demande d'écoute du son autour de la position de lecture.
+final class _Listen {
+  const _Listen(this.streamIndex, this.startSeconds, this.maxHeard, this.reply);
+
+  final int? streamIndex;
+  final double startSeconds;
+  final Duration maxHeard;
+  final SendPort reply;
+}
+
+/// Partie la plus ancienne de la fenêtre laissée de côté : de nouvelles
+/// données peuvent l'écraser pendant l'écoute.
+const int _listenMargin = 2 * _mebibyte;
+
+/// En deçà, il n'y a pas assez de son à écouter.
+const int _listenMinimum = 2 * _mebibyte;
+
 /// Relais local des flux, qui garde une seule connexion vers le serveur.
 ///
 /// Un abonnement limité à une connexion refuse la seconde (HTTP 458), et une
@@ -67,11 +88,18 @@ final class StreamRelay {
   final int _port;
 
   /// La fenêtre n'occupe sa mémoire qu'à l'ouverture du premier film.
-  static Future<StreamRelay> start({int windowBytes = 32 * _mebibyte}) async {
+  ///
+  /// [endsBytes] borne le début et la fin de fichier gardés pour l'écoute du
+  /// son ; [ffmpegDirectory] désigne le FFmpeg de Windows, pour les tests.
+  static Future<StreamRelay> start({
+    int windowBytes = 32 * _mebibyte,
+    int endsBytes = 8 * _mebibyte,
+    String? ffmpegDirectory,
+  }) async {
     final ready = ReceivePort();
     await Isolate.spawn(
       _serve,
-      (ready.sendPort, windowBytes),
+      (ready.sendPort, windowBytes, endsBytes, ffmpegDirectory),
       debugName: 'StreamRelay',
       errorsAreFatal: false,
     );
@@ -100,6 +128,22 @@ final class StreamRelay {
     return 'http://127.0.0.1:$_port/film${dot < 0 ? '' : name.substring(dot)}';
   }
 
+  /// Écoute le son relayé autour de la position de lecture, et en retourne
+  /// les passages parlés, à partir de l'origine [startSeconds] du lecteur.
+  ///
+  /// [streamIndex] désigne la piste audio jouée, dans l'ordre du fichier.
+  Future<SpeechListening> listen({
+    int? streamIndex,
+    double startSeconds = 0,
+    Duration maxHeard = const Duration(minutes: 3),
+  }) async {
+    final reply = ReceivePort();
+    _commands.send(
+      _Listen(streamIndex, startSeconds, maxHeard, reply.sendPort),
+    );
+    return await reply.first as SpeechListening;
+  }
+
   /// Rend la connexion au serveur, quand le lecteur abandonne le flux.
   void release() => _commands.send(_Command.release);
 
@@ -107,11 +151,15 @@ final class StreamRelay {
   void close() => _commands.send(_Command.close);
 }
 
-Future<void> _serve((SendPort, int) setup) async {
-  final (host, windowBytes) = setup;
+Future<void> _serve((SendPort, int, int, String?) setup) async {
+  final (host, windowBytes, endsBytes, ffmpegDirectory) = setup;
   final commands = ReceivePort();
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-  final relay = _Relay(windowBytes);
+  final relay = _Relay(
+    windowBytes,
+    endsBytes: endsBytes,
+    ffmpegDirectory: ffmpegDirectory,
+  );
   server.listen((request) => unawaited(relay.handle(request)));
   commands.listen((message) {
     switch (message) {
@@ -123,6 +171,8 @@ Future<void> _serve((SendPort, int) setup) async {
       ):
         relay.target(Uri.parse(url), headers, live: live);
         reply.send(null);
+      case final _Listen request:
+        unawaited(relay.listen(request).then(request.reply.send));
       case _Command.release:
         relay.stop();
       case _Command.close:
@@ -182,6 +232,18 @@ final class _Window {
     return _bytes.sublist(offset, offset + length);
   }
 
+  /// Copie les octets présents à partir de [position], sans les retirer, et
+  /// retourne leur nombre : 0 s'ils ne sont pas, ou plus, en mémoire.
+  int copy(int position, Uint8List into) {
+    if (position < start || position >= end) return 0;
+    final offset = position % _bytes.length;
+    final count = min(into.length, min(end - position, _bytes.length - offset));
+    into.setRange(0, count, _bytes, offset);
+    return count;
+  }
+
+  int get capacity => _bytes.length;
+
   /// Se termine à la prochaine nouveauté : données reçues ou demande annulée.
   Future<void> get changed => (_waiting ??= Completer()).future;
 
@@ -192,9 +254,27 @@ final class _Window {
 }
 
 final class _Relay {
-  _Relay(this._windowBytes);
+  _Relay(
+    this._windowBytes, {
+    required int endsBytes,
+    required String? ffmpegDirectory,
+  }) : _endsBytes = endsBytes,
+       _ffmpegDirectory = ffmpegDirectory;
 
   final int _windowBytes;
+  final int _endsBytes;
+  final String? _ffmpegDirectory;
+
+  /// Début et fin du film en cours, pour en écouter le son.
+  FileEnds? _ends;
+
+  /// Augmente à chaque film : une écoute en cours s'arrête alors.
+  int _film = 0;
+  bool _listening = false;
+
+  /// Chargé à la première écoute ; faux s'il manque.
+  FFmpeg? _ffmpeg;
+  bool _ffmpegMissing = false;
   Uri? _target;
   Map<String, String> _headers = const {};
   bool _live = false;
@@ -218,10 +298,12 @@ final class _Relay {
     _target = url;
     _headers = headers;
     _live = live;
+    _ends = live ? null : FileEnds(limit: _endsBytes);
   }
 
   void stop() {
     _demand++;
+    _film++;
     _cut();
     _window
       ?..restart(0, size: 0, seekable: false)
@@ -394,6 +476,7 @@ final class _Relay {
 
     _feed = answer.listen(
       (chunk) {
+        _ends?.offer(window.end, chunk, size: window.size);
         window
           ..add(chunk)
           ..wake();
@@ -403,6 +486,53 @@ final class _Relay {
       onDone: ended,
       cancelOnError: true,
     );
+  }
+
+  /// Écoute le son de la fenêtre, autour de la position de lecture : de ce
+  /// que le lecteur a reçu il y a un moment à ce qui est déjà arrivé.
+  Future<SpeechListening> listen(_Listen request) async {
+    final window = _window;
+    final ends = _ends;
+    final layout = ends?.layout;
+    if (_live || window == null || ends == null || layout == null) {
+      return const SpeechListening.failed(SpeechFailure.unsupported);
+    }
+    final ffmpeg = _ffmpeg ??= _ffmpegMissing
+        ? null
+        : FFmpeg.load(directory: _ffmpegDirectory);
+    if (ffmpeg == null) {
+      _ffmpegMissing = true;
+      return const SpeechListening.failed(SpeechFailure.noDecoder);
+    }
+    final capacity = window.capacity;
+    final from = max<int>(
+      window.start + min<int>(_listenMargin, capacity ~/ 16),
+      window.reader - capacity ~/ _aheadShare,
+    );
+    final to = window.end;
+    if (_listening || to - from < _listenMinimum) {
+      return const SpeechListening.failed(SpeechFailure.notBuffered);
+    }
+    final film = _film;
+    _listening = true;
+    try {
+      return await listenToExcerpt(
+        ffmpeg,
+        layout: layout,
+        head: ends.head,
+        bytes: _RelayedBytes(window, ends),
+        from: from,
+        to: to,
+        startSeconds: request.startSeconds,
+        streamIndex: request.streamIndex,
+        maxHeard: request.maxHeard,
+        cancelled: () => film != _film,
+      );
+    } on Object {
+      return const SpeechListening.failed(SpeechFailure.undecodable);
+    } finally {
+      _listening = false;
+    }
   }
 
   /// Hors de cette limite, le serveur attend : la mémoire reste bornée, et ce
@@ -523,5 +653,22 @@ final class _Relay {
     } on StateError {
       return;
     }
+  }
+}
+
+/// Ce que le relais connaît du film : la fenêtre, et ses deux bouts.
+final class _RelayedBytes implements KnownBytes {
+  _RelayedBytes(this._window, this._ends);
+
+  final _Window _window;
+  final FileEnds _ends;
+
+  @override
+  int get size => _window.size;
+
+  @override
+  int copy(int position, Uint8List into) {
+    final copied = _window.copy(position, into);
+    return copied > 0 ? copied : _ends.copy(position, into);
   }
 }

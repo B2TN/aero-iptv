@@ -86,6 +86,18 @@ final class _Engine implements PlaybackEngine {
     return referenceCues.stream;
   }
 
+  @override
+  Future<SpeechListening> listenToSpeech() async {
+    listenCalls++;
+    return listenings.isEmpty
+        ? const SpeechListening.failed(SpeechFailure.unsupported)
+        : listenings.removeAt(0);
+  }
+
+  /// Écoutes du son rendues dans l'ordre, puis des échecs.
+  final List<SpeechListening> listenings = [];
+  int listenCalls = 0;
+
   /// Cadences données aux sous-titres, pistes suivies comme référence, et
   /// leurs répliques, envoyées par le test.
   final List<double?> frameRates = [];

@@ -77,6 +77,10 @@ final class _Engine implements PlaybackEngine {
       StreamController<Duration>().stream;
 
   @override
+  Future<SpeechListening> listenToSpeech() async =>
+      const SpeechListening.failed(SpeechFailure.unsupported);
+
+  @override
   Future<List<MediaChapter>> chapters() async => const [];
 
   @override
