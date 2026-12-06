@@ -62,10 +62,27 @@ final class _Engine implements PlaybackEngine {
   @override
   Future<void> selectSubtitle(MediaTrack? track) async {}
 
-  /// Le sous-titre choisi affiche aussitôt sa réplique.
+  /// Le sous-titre choisi affiche aussitôt sa réplique, et rejoint les
+  /// pistes du lecteur, comme avec mpv.
   @override
-  Future<void> loadSubtitleFile(String path) async =>
-      _cues.add('Le phare se remet à tourner.');
+  Future<void> loadSubtitleFile(String path) async {
+    _cues.add('Le phare se remet à tourner.');
+    emit(
+      state.copyWith(
+        subtitleTracks: [
+          ...state.subtitleTracks,
+          const MediaTrack(
+            id: '9',
+            kind: MediaTrackKind.subtitle,
+            title: 'external',
+            language: 'auto',
+            codec: 'subrip',
+            external: true,
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Future<void> setSubtitleDelay(Duration delay) async {}
@@ -506,6 +523,22 @@ void main() {
     await chooseSubtitle(tester);
     await wait(tester, 25000);
     await shot(tester, '15_echec_commandes_cachees');
+    // Le bouton part de lui-même au bout de 10 s.
+    await wait(tester, 10000);
+    await shot(tester, '15b_echec_bouton_parti');
+  });
+
+  testWidgets('menu après le choix d un sous-titre', (tester) async {
+    final engine = await open(
+      tester,
+      state: _noText,
+      search: _Search(subtitle: _episodeSubrip),
+    );
+    engine.listenings.add(_voice());
+    await chooseSubtitle(tester);
+    await wait(tester, 5200);
+    await openSubtitleMenu(tester);
+    await shot(tester, '16_menu_apres_choix');
   });
 
   testWidgets('synchro sur la voix impossible', (tester) async {
