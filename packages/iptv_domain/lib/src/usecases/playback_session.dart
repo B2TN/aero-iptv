@@ -128,9 +128,16 @@ final class PlaybackSession {
   void stopSubtitleTranslation() => _translatingCues = false;
 
   /// Pistes de texte du flux, les pistes complètes d'abord écartant les autres.
+  ///
+  /// Un sous-titre téléchargé apparaît aussi dans les pistes du lecteur : il
+  /// n'en fait pas partie. Pris pour référence, il se comparerait à lui-même
+  /// et donnerait un faux recalage de 0 s.
   List<MediaTrack> get _textTracks {
     final text = _engine.state.subtitleTracks
-        .where((track) => !_imageSubtitleCodecs.contains(track.codec))
+        .where(
+          (track) =>
+              !track.external && !_imageSubtitleCodecs.contains(track.codec),
+        )
         .toList(growable: false);
     final complete = text
         .where(

@@ -280,6 +280,30 @@ void main() {
       expect(translator.calls, 0);
     });
 
+    test(
+      'un sous-titre ajouté depuis un fichier n est pas une piste du flux',
+      () async {
+        const downloaded = MediaTrack(
+          id: '2',
+          kind: MediaTrackKind.subtitle,
+          title: 'external',
+          language: 'auto',
+          codec: 'subrip',
+          external: true,
+        );
+        final (alone, _, _) = await start([downloaded], _CueTranslator());
+        expect(alone.referenceTextTrack, isNull);
+        expect(alone.hasTextTracks, isFalse);
+
+        // Même placé avant une vraie piste du flux, il ne sert pas de référence.
+        final (both, _, _) = await start([
+          downloaded,
+          _track('1', 'eng'),
+        ], _CueTranslator());
+        expect(both.referenceTextTrack?.id, '1');
+      },
+    );
+
     test('ignore les pistes dessinées en images', () async {
       final (session, engine, _) = await start([
         _track('1', 'eng', codec: 'hdmv_pgs_subtitle'),
