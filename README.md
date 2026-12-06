@@ -89,7 +89,7 @@ What changes from one version to the next is on the [releases page](https://gith
 - **Mouse and keyboard** on Windows.
 - **Five languages**: English, French, Spanish, German and Arabic, right to left included.
 - **A short tutorial** on the first launch: language, playlist, Performance mode and a tour of the main features. **Settings**, **About** opens it again.
-- **Updates from the app**: a banner offers each new version and installs it, keeping your playlist, favorites and history. **Beta updates** offers test versions before their release.
+- **Updates from the app**: a banner offers each new version and installs it, keeping your playlist, favorites and history. **Beta updates** offers test versions before their release. Test versions also have a **Diagnostic log** in **Settings**, **Updates**, which notes each step of the subtitle sync to help report a problem.
 
 ## Performance mode
 
@@ -168,7 +168,7 @@ It depends on your country and on your playlist: the app only shows popular titl
 <details>
 <summary><strong>The downloaded subtitles are out of sync.</strong></summary>
 
-Let the video play for a few seconds: the app lines them up by itself and says so with a short message. If it can't, open **Subtitles**, **Sync by ear** and press OK when you hear the line shown, or adjust **Subtitle timing**, which also tells how the last automatic sync went.
+Let the video play for a few seconds: the app lines them up by itself and says so with a short message. If it can't, it says so and places **Sync by ear** on the video for a few seconds: press OK, then OK again when you hear the line shown. You'll also find it in **Subtitles**, next to **Subtitle timing**, which tells how the last automatic sync went.
 
 </details>
 
@@ -202,6 +202,7 @@ Feedback is public: **never post your username, password or playlist address.**
 - To list the upcoming episodes of a series, and to describe episodes that TMDB doesn't, it asks TVmaze with the series title only.
 - When you search for subtitles, it asks Stremio's public OpenSubtitles add-on and Cinemeta catalog, and Gestdown for Addic7ed, with the title, year, season and episode numbers or the IMDb ID. TMDB may receive the title and year to find that ID.
 - To sync subtitles with the voices, the app analyzes short excerpts of the sound on your device. Nothing is recorded or sent.
+- The diagnostic log of test versions is off by default and stays on your device: in the system log on Android, in a small file next to the app's data on Windows. It never contains an address or a login.
 
 ## Content and rights
 
