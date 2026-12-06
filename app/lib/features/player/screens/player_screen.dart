@@ -49,6 +49,15 @@ const Duration _syncTick = Duration(seconds: 1);
 /// Le temps de lire l'échec du recalage, une phrase de plus qu'une notice.
 const Duration _syncNoticeDuration = Duration(seconds: 7);
 
+/// Une fois le sous-titre calé sur la piste du flux, une correction ne
+/// s'applique qu'au-delà de cet écart : les décalages y sont comptés au
+/// dixième de seconde.
+const Duration _trackRefine = Duration(milliseconds: 200);
+
+/// Une correction plus grande se signale, comme le premier recalage ; les
+/// plus petites passent sans bruit.
+const Duration _syncNoticeGap = Duration(milliseconds: 500);
+
 /// Écart relatif à partir duquel deux cadences d'images diffèrent.
 const double _fpsTolerance = 0.001;
 
@@ -210,6 +219,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   int _connectionRetries = 0;
   double _volume = _maxVolume;
   String? _notice;
+
+  /// Issue d'une synchronisation, quand les commandes sont cachées : elle
+  /// s'affiche à la place de la mention, le temps de la lire.
+  ({IconData icon, String text})? _syncOutcome;
+  Timer? _syncOutcomeTimer;
   late final AppLifecycleListener _lifecycle;
 
   /// Lu dès l'ouverture : `dispose` ne peut plus lire les fournisseurs.
@@ -245,6 +259,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     _lifecycle.dispose();
     _hideTimer?.cancel();
     _noticeTimer?.cancel();
+    _syncOutcomeTimer?.cancel();
     _seekTimer?.cancel();
     _retryTimer?.cancel();
     _promptTimer?.cancel();
@@ -455,6 +470,24 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       if (mounted && _floatingAction != null && _promptNode.context != null) {
         _promptNode.requestFocus();
       }
+    });
+  }
+
+  /// Issue d'une synchronisation : une notice si les commandes sont ouvertes,
+  /// sinon une mention discrète, sans ouvrir les commandes sur la vidéo.
+  void _showSyncOutcome(
+    String text, {
+    IconData icon = Icons.check_rounded,
+    Duration duration = _noticeDuration,
+  }) {
+    if (_overlayVisible) {
+      _showNotice(text, duration: duration);
+      return;
+    }
+    _syncOutcomeTimer?.cancel();
+    setState(() => _syncOutcome = (icon: icon, text: text));
+    _syncOutcomeTimer = Timer(duration, () {
+      if (mounted) setState(() => _syncOutcome = null);
     });
   }
 
@@ -897,15 +930,18 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   }
 
   /// Recale le sous-titre téléchargé sur une piste de texte du flux, dont
-  /// les horaires sont justes : ses premières répliques, relevées pendant la
-  /// lecture, donnent le décalage. Il ne s'applique que si l'accord est net,
-  /// et jamais par-dessus un réglage fait à la main.
+  /// les horaires sont justes : ses répliques, relevées pendant la lecture,
+  /// donnent le décalage. Il ne s'applique que si l'accord est net, et
+  /// jamais par-dessus un réglage fait à la main.
   ///
   /// Une tentative s'arrête à [_syncCues] répliques, ou après [_syncTimeout]
   /// de lecture avec au moins [_syncMinCues] répliques. Sans accord net, une
   /// nouvelle tentative repart sur les répliques suivantes, [_syncAttempts]
-  /// fois au plus ; la voix du film prend alors le relais. La piste suivie
-  /// n'est jamais affichée. Sans piste de texte, la voix sert d'emblée.
+  /// fois au plus ; la voix du film prend alors le relais. Une fois calé, la
+  /// piste reste suivie : toutes les [_syncCues] répliques, un nouvel accord
+  /// net corrige le décalage s'il s'en écarte d'au moins [_trackRefine].
+  /// La piste suivie n'est jamais affichée. Sans piste de texte, la voix
+  /// sert d'emblée.
   void _syncWithStream(String subtitle, {required double scale}) {
     _stopSync();
     final reference = _session.referenceTextTrack;
@@ -919,6 +955,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     final starts = <int>{};
     var played = Duration.zero;
     var attempt = 1;
+    var synced = false;
 
     void conclude() {
       final sync = starts.length < _syncMinCues
@@ -935,18 +972,26 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
         _stopSync();
         return;
       }
-      final l10n = context.l10n;
+      starts.clear();
+      played = Duration.zero;
       if (sync != null && sync.confidence >= _syncConfidence) {
-        _stopSync();
-        _trackSyncOffset = sync.offset;
-        unawaited(_setDelay(sync.offset));
-        _showNotice(l10n.subtitleAutoSynced(_formatDelay(sync.offset)));
-      } else if (attempt < _syncAttempts) {
-        attempt++;
-        starts.clear();
-        played = Duration.zero;
-      } else {
-        _syncWithSpeech();
+        if (!synced) {
+          synced = true;
+          if (_syncing) setState(() => _syncing = false);
+          _trackSyncOffset = sync.offset;
+          _applyAutoDelay(sync.offset, first: true);
+        } else if ((sync.offset - _subtitleDelay).abs() >= _trackRefine) {
+          _trackSyncOffset = sync.offset;
+          _applyAutoDelay(sync.offset, first: false);
+        }
+      } else if (!synced) {
+        // Pas encore calé : nouvel essai, puis la voix. Une fois calé, un
+        // passage sans accord net laisse le décalage tel quel.
+        if (attempt < _syncAttempts) {
+          attempt++;
+        } else {
+          _syncWithSpeech();
+        }
       }
     }
 
@@ -964,7 +1009,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
 
   /// Recale le sous-titre téléchargé sur la voix du film : de courts extraits
   /// du son, écoutés pendant la lecture, donnent le décalage. Une fois calé,
-  /// il est revérifié de temps en temps, et après un saut.
+  /// il est revérifié toutes les douze répliques environ, et après un saut.
   void _syncWithSpeech() {
     _stopSync();
     final cues = _externalCues;
@@ -988,14 +1033,27 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     if (!mounted || _speechSync != session || _manualDelay) return;
     final l10n = context.l10n;
     switch (event) {
-      case SpeechSyncFound(:final offset):
+      case SpeechSyncFound(:final offset, :final first):
         // La mention s'efface, la vérification continue sans bruit.
         if (_syncing) setState(() => _syncing = false);
-        unawaited(_setDelay(offset));
-        _showNotice(l10n.subtitleAutoSynced(_formatDelay(offset)));
+        _applyAutoDelay(offset, first: first);
       case SpeechSyncFailed():
         _stopSync();
-        _showNotice(l10n.subtitleSyncFailed, duration: _syncNoticeDuration);
+        _showSyncOutcome(
+          l10n.subtitleSyncFailed,
+          icon: Icons.info_outline_rounded,
+          duration: _syncNoticeDuration,
+        );
+    }
+  }
+
+  /// Applique un décalage trouvé seul. Le premier se signale ; une
+  /// correction, seulement si elle se voit.
+  void _applyAutoDelay(Duration offset, {required bool first}) {
+    final change = (offset - _subtitleDelay).abs();
+    unawaited(_setDelay(offset));
+    if (first || change >= _syncNoticeGap) {
+      _showSyncOutcome(context.l10n.subtitleAutoSynced(_formatDelay(offset)));
     }
   }
 
@@ -1291,7 +1349,20 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                   raised: _overlayVisible,
                 ),
               ),
-              if (_syncing && !failed) const AeroScale(child: _SyncMention()),
+              if (!failed && !_overlayVisible && _syncOutcome != null)
+                AeroScale(
+                  child: _SyncMention(
+                    icon: _syncOutcome!.icon,
+                    text: _syncOutcome!.text,
+                  ),
+                )
+              else if (_syncing && !failed)
+                AeroScale(
+                  child: _SyncMention(
+                    icon: Icons.sync_rounded,
+                    text: l10n.subtitleSyncing,
+                  ),
+                ),
               AeroScale(
                 child: _explaining
                     ? AeroLoading(label: l10n.playerConnecting)
@@ -1371,8 +1442,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
 
 /// Mention discrète, sous l'heure : un sous-titre téléchargé est en train
 /// d'être recalé. Immobile : rien ne s'anime pendant la lecture.
+/// Mention discrète sous l'heure : synchronisation en cours, ou son issue.
 class _SyncMention extends StatelessWidget {
-  const _SyncMention();
+  const _SyncMention({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
 
   @override
   Widget build(BuildContext context) {
@@ -1387,15 +1462,10 @@ class _SyncMention extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
-              Icons.sync_rounded,
-              size: 16,
-              color: AeroColors.foam,
-              shadows: shadow,
-            ),
+            Icon(icon, size: 16, color: AeroColors.foam, shadows: shadow),
             const SizedBox(width: 6),
             Text(
-              context.l10n.subtitleSyncing,
+              text,
               style: AeroText.caption.copyWith(
                 color: AeroColors.foam,
                 shadows: shadow,

@@ -1303,7 +1303,8 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Synchronisation des sous-titres…'), findsNothing);
-    expect(engine.referenceCues.hasListener, isFalse);
+    // La piste reste suivie, pour corriger le décalage plus loin.
+    expect(engine.referenceCues.hasListener, isTrue);
     await _leave(tester);
   });
 
@@ -1403,6 +1404,75 @@ void main() {
 
       expect(engine.delays.last, const Duration(milliseconds: 2400));
       await _leave(tester);
+    });
+
+    group('une fois calé', () {
+      /// Recale d'abord à +2,4 s, puis envoie douze répliques de la piste
+      /// du flux, décalées de [extra] en plus.
+      Future<_Engine> resync(WidgetTester tester, Duration extra) async {
+        final engine = await chooseSubtitle(tester);
+        for (final ms in _ShiftedSubtitles.starts) {
+          engine.referenceCues.add(Duration(milliseconds: ms));
+        }
+        await settle(tester);
+        expect(engine.delays.last, const Duration(milliseconds: 2400));
+        // La notice du premier recalage repart.
+        await tester.pump(const Duration(seconds: 8));
+        for (final ms in _ShiftedSubtitles.starts.take(12)) {
+          engine.referenceCues.add(Duration(milliseconds: ms) + extra);
+        }
+        await settle(tester);
+        return engine;
+      }
+
+      testWidgets('douze répliques plus loin, un écart visible est corrigé '
+          'et signalé', (tester) async {
+        final engine = await resync(tester, const Duration(seconds: 1));
+
+        expect(engine.delays.last, const Duration(milliseconds: 3400));
+        expect(
+          find.text('Sous-titres recalés automatiquement (+3,4 s)'),
+          findsOneWidget,
+        );
+        expect(find.text('Synchronisation des sous-titres…'), findsNothing);
+        expect(engine.referenceCues.hasListener, isTrue);
+        await _leave(tester);
+      });
+
+      testWidgets('un petit écart est corrigé sans notice', (tester) async {
+        final engine = await resync(tester, const Duration(milliseconds: 300));
+
+        expect(engine.delays.last, const Duration(milliseconds: 2700));
+        expect(find.textContaining('recalés automatiquement'), findsNothing);
+        await _leave(tester);
+      });
+
+      testWidgets('sous 0,2 s, rien ne change', (tester) async {
+        final engine = await resync(tester, const Duration(milliseconds: 100));
+
+        expect(engine.delays.last, const Duration(milliseconds: 2400));
+        await _leave(tester);
+      });
+
+      testWidgets('un réglage à la main arrête le suivi', (tester) async {
+        final engine = await chooseSubtitle(tester);
+        for (final ms in _ShiftedSubtitles.starts) {
+          engine.referenceCues.add(Duration(milliseconds: ms));
+        }
+        await settle(tester);
+        await tester.tap(find.text('Sous-titres'));
+        await tester.pump();
+        await tester.pump();
+        await tester.tap(find.text('Décalage des sous-titres'));
+        await tester.pump();
+        await tester.pump();
+        await tester.tap(find.text('Plus tard'));
+        await tester.pump();
+
+        expect(engine.referenceCues.hasListener, isFalse);
+        expect(engine.delays.last, const Duration(milliseconds: 2500));
+        await _leave(tester);
+      });
     });
 
     testWidgets('un retour en arrière ne compte pas deux fois une réplique', (
@@ -1511,6 +1581,59 @@ void main() {
         find.textContaining('+2,4 s, sur la voix (1 extrait écouté'),
         findsOneWidget,
       );
+      await _leave(tester);
+    });
+
+    testWidgets('une fois calée, la voix revérifie toutes les douze '
+        'répliques et affine sans bruit', (tester) async {
+      final engine = await chooseSubtitle(
+        tester,
+        listenings: [
+          _voice(const Duration(milliseconds: 2400)),
+          _voice(const Duration(milliseconds: 2700)),
+        ],
+      );
+      // La lecture avance, seconde après seconde.
+      Future<void> advance(int seconds) async {
+        for (var i = 0; i < seconds; i++) {
+          engine.emit(
+            noText.copyWith(
+              position: engine.state.position + const Duration(seconds: 1),
+            ),
+          );
+          await tester.pump(const Duration(seconds: 1));
+        }
+        for (var i = 0; i < 4; i++) {
+          await tester.pump();
+        }
+      }
+
+      await advance(5);
+      expect(engine.listenCalls, 1);
+      expect(engine.delays.last, const Duration(milliseconds: 2400));
+      // Avant douze répliques, rien.
+      await advance(40);
+      expect(engine.listenCalls, 1);
+
+      // Douze répliques après la première écoute, faite vers 2:04.
+      final checkFrom = const Duration(minutes: 2, seconds: 4);
+      final twelfth = _spokenCues
+          .where(
+            (cue) => cue.start + const Duration(milliseconds: 2400) > checkFrom,
+          )
+          .elementAt(11);
+      final due =
+          (twelfth.start + const Duration(milliseconds: 2400) - checkFrom)
+              .inSeconds;
+      // La première écoute a eu lieu à la 4e seconde, 45 sont passées.
+      await advance(4 + due + 1 - 45);
+      expect(engine.listenCalls, 2);
+      expect(
+        (engine.delays.last.inMilliseconds - 2700).abs(),
+        lessThanOrEqualTo(30),
+      );
+      // 0,3 s d'écart : pas de notice.
+      expect(find.textContaining('recalés automatiquement'), findsNothing);
       await _leave(tester);
     });
 
