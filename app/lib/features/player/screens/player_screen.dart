@@ -27,6 +27,7 @@ import '../../../l10n/generated/app_localizations.dart';
 import '../../../l10n/language_names.dart';
 import '../playback_time.dart';
 import '../player_target.dart';
+import '../widgets/ear_sync_sheet.dart';
 import '../widgets/episode_picker.dart';
 import '../widgets/subtitle_search_sheet.dart';
 
@@ -764,7 +765,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
 
   /// Pistes du flux, puis « Traduire » s'il y a une clé DeepL et du texte à
   /// traduire, et toujours « Rechercher des sous-titres ». Un sous-titre
-  /// téléchargé ajoute le réglage de son décalage.
+  /// téléchargé ajoute le réglage de son décalage et la synchro à l'oreille.
   Future<void> _chooseSubtitles() async {
     final tracks = _state.subtitleTracks;
     final l10n = context.l10n;
@@ -780,6 +781,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       if (canTranslate) (l10n.playerSubtitlesTranslate, _translateSubtitles),
       (l10n.playerSubtitlesSearch, () => _openSubtitleSearch()),
       if (_externalSubtitle) (l10n.playerSubtitlesDelay, _adjustDelay),
+      if (_externalSubtitle && _externalCues != null)
+        (l10n.subtitleSyncByEar, _syncByEar),
     ];
     final choice = await showAeroMenu(
       context,
@@ -1083,6 +1086,17 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     await _engine.setSubtitleDelay(saved.delay);
     _externalSubtitle = true;
     _subtitleDelay = saved.delay;
+    // Pour la synchro à l'oreille ; le décalage gardé, lui, reste tel quel.
+    final fps = saved.fps;
+    final videoFps = fps == null
+        ? null
+        : await ref.read(videoFrameRateProvider)(_engine);
+    _externalScale = fps != null && videoFps != null ? fps / videoFps : 1;
+    try {
+      _externalCues = subripCues(await File(saved.path).readAsString());
+    } on Exception {
+      _externalCues = null;
+    }
   }
 
   Future<void> _adjustDelay() => showSubtitleDelay(
@@ -1095,6 +1109,29 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       unawaited(_setDelay(delay));
     },
   );
+
+  /// « Synchroniser à l'oreille » : l'utilisateur appuie sur OK quand il
+  /// entend une réplique annoncée, et le décalage en découle. La lecture
+  /// continue pendant ce temps.
+  Future<void> _syncByEar() async {
+    final cues = _externalCues;
+    if (cues == null) return;
+    final position = await _engine.currentPosition();
+    if (!mounted) return;
+    final delay = await showEarSync(
+      context,
+      cues: cues,
+      scale: _externalScale,
+      delay: _subtitleDelay,
+      position: position,
+      currentPosition: _engine.currentPosition,
+    );
+    if (delay == null || !mounted) return;
+    _manualDelay = true;
+    _stopSync();
+    unawaited(_setDelay(delay));
+    _showNotice(context.l10n.subtitleEarApplied(_formatDelay(delay)));
+  }
 
   Future<void> _translateSubtitles() async {
     _stopSync();

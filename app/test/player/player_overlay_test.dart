@@ -1572,6 +1572,80 @@ void main() {
       expect(engine.delays.last, const Duration(milliseconds: 100));
       await _leave(tester);
     });
+
+    group('à l oreille', () {
+      /// Première réplique proposée, à 2 minutes de lecture : celle qui
+      /// laisse 3 s pour la lire.
+      final first = _spokenCues.indexWhere(
+        (cue) => cue.start >= const Duration(minutes: 2, seconds: 3),
+      );
+
+      String line(WidgetTester tester) =>
+          tester.widget<Text>(find.byKey(const ValueKey('earLine'))).data!;
+
+      Future<_Engine> openEar(WidgetTester tester) async {
+        final engine = await chooseSubtitle(tester);
+        engine.exactPosition = const Duration(minutes: 2);
+        await openSubtitleMenu(tester, "Synchroniser à l'oreille");
+        await tester.pump();
+        return engine;
+      }
+
+      testWidgets('OK quand la réplique est dite donne le décalage', (
+        tester,
+      ) async {
+        final engine = await openEar(tester);
+        expect(line(tester), 'Réplique $first');
+        expect(find.text("Je l'entends"), findsOneWidget);
+
+        // Les flèches choisissent une autre réplique.
+        await _press(tester, LogicalKeyboardKey.arrowRight);
+        await _press(tester, LogicalKeyboardKey.arrowRight);
+        await _press(tester, LogicalKeyboardKey.arrowLeft);
+        expect(line(tester), 'Réplique ${first + 1}');
+
+        // Elle est dite 2,4 s après son horaire ; l'appui suit d'un temps
+        // de réaction.
+        engine.exactPosition =
+            _spokenCues[first + 1].start +
+            const Duration(milliseconds: 2400) +
+            const Duration(milliseconds: 350);
+        await _press(tester, LogicalKeyboardKey.enter);
+        await tester.pump();
+
+        expect(find.byKey(const ValueKey('earLine')), findsNothing);
+        expect(engine.delays.last, const Duration(milliseconds: 2400));
+        expect(find.text('Sous-titres décalés de +2,4 s'), findsOneWidget);
+        // Un réglage à la main : la synchro automatique s'arrête.
+        expect(find.text('Synchronisation des sous-titres…'), findsNothing);
+        await _leave(tester);
+      });
+
+      testWidgets('Retour annule sans rien changer', (tester) async {
+        final engine = await openEar(tester);
+        final delays = engine.delays.length;
+        await _press(tester, LogicalKeyboardKey.escape);
+
+        expect(find.byKey(const ValueKey('earLine')), findsNothing);
+        expect(engine.delays, hasLength(delays));
+        expect(find.text('Synchronisation des sous-titres…'), findsOneWidget);
+        await _leave(tester);
+      });
+
+      testWidgets('une réplique passée laisse place à la suivante', (
+        tester,
+      ) async {
+        final engine = await openEar(tester);
+        expect(line(tester), 'Réplique $first');
+
+        engine.exactPosition =
+            _spokenCues[first].start + const Duration(seconds: 9);
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump();
+        expect(line(tester), isNot('Réplique $first'));
+        await _leave(tester);
+      });
+    });
   });
 
   group('menu des sous-titres', () {
