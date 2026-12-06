@@ -269,13 +269,43 @@
   "@playerNowPlaying": {"description": "Épisode en cours, dans le choix des épisodes."},
   "playerExternal": "Lecteur externe",
   "subtitleSyncing": "Synchronisation des sous-titres…",
-  "subtitleSyncFailed": "Recalage automatique impossible : ajustez le décalage dans Sous-titres si besoin.",
+  "subtitleSyncFailed": "Recalage automatique impossible. Essayez Sous-titres › Synchroniser à l'oreille.",
   "subtitleAutoSynced": "Sous-titres recalés automatiquement ({offset})",
   "@subtitleAutoSynced": {
     "placeholders": {
       "offset": {"type": "String"}
     }
   },
+  "subtitleSyncReportTrack": "Dernier recalage automatique : {offset}, sur la piste de texte du flux.",
+  "@subtitleSyncReportTrack": {
+    "placeholders": {"offset": {"type": "String"}}
+  },
+  "subtitleSyncReportVoice": "Dernier recalage automatique : {offset}, sur la voix ({excerpts}, {seconds} s de calcul).",
+  "@subtitleSyncReportVoice": {
+    "placeholders": {"offset": {"type": "String"}, "excerpts": {"type": "String"}, "seconds": {"type": "String"}}
+  },
+  "subtitleSyncReportFailed": "Recalage sur la voix impossible : {reason} ({excerpts}, {seconds} s de calcul).",
+  "@subtitleSyncReportFailed": {
+    "placeholders": {"reason": {"type": "String"}, "excerpts": {"type": "String"}, "seconds": {"type": "String"}}
+  },
+  "subtitleSyncExcerpts": "{count, plural, =1{1 extrait écouté} other{{count} extraits écoutés}}",
+  "@subtitleSyncExcerpts": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "subtitleSyncReasonUnsupported": "ce flux ne permet pas d'écouter le son",
+  "subtitleSyncReasonNoDecoder": "décodeur audio absent",
+  "subtitleSyncReasonNotBuffered": "pas assez de son en mémoire",
+  "subtitleSyncReasonUndecodable": "son illisible",
+  "subtitleSyncReasonNoSpeech": "pas assez de dialogues",
+  "subtitleSyncByEar": "Synchroniser à l'oreille",
+  "subtitleEarHint": "Appuyez sur OK dès que vous entendez cette réplique.",
+  "subtitleEarArrows": "Les flèches ← et → choisissent une autre réplique.",
+  "subtitleEarHeard": "Je l'entends",
+  "subtitleEarApplied": "Sous-titres décalés de {offset}",
+  "@subtitleEarApplied": {
+    "placeholders": {"offset": {"type": "String"}}
+  },
+  "subtitleEarNoCue": "Aucune réplique à venir dans ce sous-titre.",
   "playerSubtitlesSearch": "Rechercher des sous-titres",
   "playerSubtitlesDelay": "Décalage des sous-titres",
   "subtitleSearchTitleField": "Titre",
@@ -460,6 +490,7 @@
   "licensesTvMaze": "Prochains épisodes : TVmaze (CC BY-SA 4.0).",
   "licensesSegments": "Intros et génériques : TheIntroDB et IntroDB (ODbL).",
   "licensesCharts": "Tendances sans clé TMDB : classements publics d'Apple.",
+  "licensesSpeech": "Recalage sur la voix : détecteur de voix de WebRTC (BSD-3) et FFmpeg (LGPL).",
   "actionClose": "Fermer",
   "detailEpisodeTitled": "Épisode {number} : {title}",
   "@detailEpisodeTitled": {"placeholders": {"number": {"type": "int"}, "title": {"type": "String"}}}

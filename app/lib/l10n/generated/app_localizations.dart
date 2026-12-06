@@ -1091,7 +1091,7 @@ abstract class AppLocalizations {
   /// No description provided for @subtitleSyncFailed.
   ///
   /// In fr, this message translates to:
-  /// **'Recalage automatique impossible : ajustez le décalage dans Sous-titres si besoin.'**
+  /// **'Recalage automatique impossible. Essayez Sous-titres › Synchroniser à l\'oreille.'**
   String get subtitleSyncFailed;
 
   /// No description provided for @subtitleAutoSynced.
@@ -1099,6 +1099,104 @@ abstract class AppLocalizations {
   /// In fr, this message translates to:
   /// **'Sous-titres recalés automatiquement ({offset})'**
   String subtitleAutoSynced(String offset);
+
+  /// No description provided for @subtitleSyncReportTrack.
+  ///
+  /// In fr, this message translates to:
+  /// **'Dernier recalage automatique : {offset}, sur la piste de texte du flux.'**
+  String subtitleSyncReportTrack(String offset);
+
+  /// No description provided for @subtitleSyncReportVoice.
+  ///
+  /// In fr, this message translates to:
+  /// **'Dernier recalage automatique : {offset}, sur la voix ({excerpts}, {seconds} s de calcul).'**
+  String subtitleSyncReportVoice(
+    String offset,
+    String excerpts,
+    String seconds,
+  );
+
+  /// No description provided for @subtitleSyncReportFailed.
+  ///
+  /// In fr, this message translates to:
+  /// **'Recalage sur la voix impossible : {reason} ({excerpts}, {seconds} s de calcul).'**
+  String subtitleSyncReportFailed(
+    String reason,
+    String excerpts,
+    String seconds,
+  );
+
+  /// No description provided for @subtitleSyncExcerpts.
+  ///
+  /// In fr, this message translates to:
+  /// **'{count, plural, =1{1 extrait écouté} other{{count} extraits écoutés}}'**
+  String subtitleSyncExcerpts(int count);
+
+  /// No description provided for @subtitleSyncReasonUnsupported.
+  ///
+  /// In fr, this message translates to:
+  /// **'ce flux ne permet pas d\'écouter le son'**
+  String get subtitleSyncReasonUnsupported;
+
+  /// No description provided for @subtitleSyncReasonNoDecoder.
+  ///
+  /// In fr, this message translates to:
+  /// **'décodeur audio absent'**
+  String get subtitleSyncReasonNoDecoder;
+
+  /// No description provided for @subtitleSyncReasonNotBuffered.
+  ///
+  /// In fr, this message translates to:
+  /// **'pas assez de son en mémoire'**
+  String get subtitleSyncReasonNotBuffered;
+
+  /// No description provided for @subtitleSyncReasonUndecodable.
+  ///
+  /// In fr, this message translates to:
+  /// **'son illisible'**
+  String get subtitleSyncReasonUndecodable;
+
+  /// No description provided for @subtitleSyncReasonNoSpeech.
+  ///
+  /// In fr, this message translates to:
+  /// **'pas assez de dialogues'**
+  String get subtitleSyncReasonNoSpeech;
+
+  /// No description provided for @subtitleSyncByEar.
+  ///
+  /// In fr, this message translates to:
+  /// **'Synchroniser à l\'oreille'**
+  String get subtitleSyncByEar;
+
+  /// No description provided for @subtitleEarHint.
+  ///
+  /// In fr, this message translates to:
+  /// **'Appuyez sur OK dès que vous entendez cette réplique.'**
+  String get subtitleEarHint;
+
+  /// No description provided for @subtitleEarArrows.
+  ///
+  /// In fr, this message translates to:
+  /// **'Les flèches ← et → choisissent une autre réplique.'**
+  String get subtitleEarArrows;
+
+  /// No description provided for @subtitleEarHeard.
+  ///
+  /// In fr, this message translates to:
+  /// **'Je l\'entends'**
+  String get subtitleEarHeard;
+
+  /// No description provided for @subtitleEarApplied.
+  ///
+  /// In fr, this message translates to:
+  /// **'Sous-titres décalés de {offset}'**
+  String subtitleEarApplied(String offset);
+
+  /// No description provided for @subtitleEarNoCue.
+  ///
+  /// In fr, this message translates to:
+  /// **'Aucune réplique à venir dans ce sous-titre.'**
+  String get subtitleEarNoCue;
 
   /// No description provided for @playerSubtitlesSearch.
   ///
@@ -2029,6 +2127,12 @@ abstract class AppLocalizations {
   /// In fr, this message translates to:
   /// **'Tendances sans clé TMDB : classements publics d\'Apple.'**
   String get licensesCharts;
+
+  /// No description provided for @licensesSpeech.
+  ///
+  /// In fr, this message translates to:
+  /// **'Recalage sur la voix : détecteur de voix de WebRTC (BSD-3) et FFmpeg (LGPL).'**
+  String get licensesSpeech;
 
   /// No description provided for @actionClose.
   ///

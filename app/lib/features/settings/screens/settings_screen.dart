@@ -203,6 +203,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         l10n.licensesTvMaze,
         l10n.licensesSegments,
         l10n.licensesCharts,
+        l10n.licensesSpeech,
       ],
     );
   }

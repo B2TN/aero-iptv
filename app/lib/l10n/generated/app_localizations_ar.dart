@@ -596,12 +596,81 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get subtitleSyncFailed =>
-      'تعذرت المزامنة التلقائية: اضبط التوقيت من قائمة الترجمات عند الحاجة.';
+      'تعذرت المزامنة التلقائية. جرّب الترجمة › المزامنة بالأذن.';
 
   @override
   String subtitleAutoSynced(String offset) {
     return 'تمت مزامنة الترجمة تلقائيًا ($offset)';
   }
+
+  @override
+  String subtitleSyncReportTrack(String offset) {
+    return 'آخر مزامنة تلقائية: $offset، على مسار النص في البث.';
+  }
+
+  @override
+  String subtitleSyncReportVoice(
+    String offset,
+    String excerpts,
+    String seconds,
+  ) {
+    return 'آخر مزامنة تلقائية: $offset، على الأصوات ($excerpts، $seconds ث من الحساب).';
+  }
+
+  @override
+  String subtitleSyncReportFailed(
+    String reason,
+    String excerpts,
+    String seconds,
+  ) {
+    return 'تعذرت المزامنة على الأصوات: $reason ($excerpts، $seconds ث من الحساب).';
+  }
+
+  @override
+  String subtitleSyncExcerpts(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count مقاطع مسموعة',
+      one: 'مقطع واحد مسموع',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get subtitleSyncReasonUnsupported => 'هذا البث لا يسمح بسماع صوته';
+
+  @override
+  String get subtitleSyncReasonNoDecoder => 'مفكك ترميز الصوت غير موجود';
+
+  @override
+  String get subtitleSyncReasonNotBuffered => 'لا يوجد صوت كافٍ في الذاكرة';
+
+  @override
+  String get subtitleSyncReasonUndecodable => 'صوت غير مقروء';
+
+  @override
+  String get subtitleSyncReasonNoSpeech => 'حوار غير كافٍ';
+
+  @override
+  String get subtitleSyncByEar => 'المزامنة بالأذن';
+
+  @override
+  String get subtitleEarHint => 'اضغط OK بمجرد أن تسمع هذا السطر.';
+
+  @override
+  String get subtitleEarArrows => 'تختار الأسهم ← و → سطرًا آخر.';
+
+  @override
+  String get subtitleEarHeard => 'أسمعه';
+
+  @override
+  String subtitleEarApplied(String offset) {
+    return 'أُزيحت الترجمة بمقدار $offset';
+  }
+
+  @override
+  String get subtitleEarNoCue => 'لا توجد أسطر قادمة في هذه الترجمة.';
 
   @override
   String get playerSubtitlesSearch => 'البحث عن ترجمات';
@@ -1132,6 +1201,10 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get licensesCharts => 'الرائج دون مفتاح TMDB: قوائم Apple العامة.';
+
+  @override
+  String get licensesSpeech =>
+      'المزامنة على الصوت: كاشف الصوت من WebRTC (BSD-3) وFFmpeg (LGPL).';
 
   @override
   String get actionClose => 'إغلاق';

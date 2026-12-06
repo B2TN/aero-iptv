@@ -142,6 +142,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   bool _externalSubtitle = false;
   Duration _subtitleDelay = Duration.zero;
 
+  /// Répliques du sous-titre téléchargé, et la remise à l'échelle de leurs
+  /// horaires quand il suit une autre cadence que la vidéo.
+  List<SubtitleCue>? _externalCues;
+  double _externalScale = 1;
+
   /// Le sous-titre gardé de la lecture précédente a été recherché.
   bool _subtitleRestored = false;
 
@@ -155,6 +160,15 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
 
   /// Compte le temps de lecture de la synchronisation, pauses exclues.
   Timer? _syncClock;
+
+  /// Synchronisation sur la voix du film, quand le flux n'a pas de piste de
+  /// texte, ou qu'elle n'a pas suffi.
+  SpeechSyncSession? _speechSync;
+
+  /// Bilan du dernier recalage automatique, montré avec le décalage : sur la
+  /// piste de texte, ou sur la voix.
+  Duration? _trackSyncOffset;
+  SpeechSyncReport? _speechReport;
   bool _searchOpen = false;
 
   /// Position visée, affichée tant que le moteur ne l'a pas rejointe.
@@ -235,6 +249,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     _promptTimer?.cancel();
     unawaited(_referenceCues?.cancel());
     _syncClock?.cancel();
+    _speechSync?.stop();
     _fullscreen?.exit();
     unawaited(_states?.cancel());
     unawaited(_cues?.cancel());
@@ -781,6 +796,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     _session.stopSubtitleTranslation();
     if (_externalSubtitle) {
       _externalSubtitle = false;
+      _externalCues = null;
       unawaited(
         ref.read(savedSubtitlesProvider).forget(widget.target.item.contentKey),
       );
@@ -870,7 +886,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     _externalSubtitle = true;
     _subtitleDelay = Duration.zero;
     _manualDelay = false;
-    _syncWithStream(subtitle, scale: rescale == null ? 1 : rescale / videoFps!);
+    _externalCues = subripCues(subtitle);
+    _externalScale = rescale == null ? 1 : rescale / videoFps!;
+    _trackSyncOffset = null;
+    _speechReport = null;
+    _syncWithStream(subtitle, scale: _externalScale);
   }
 
   /// Recale le sous-titre téléchargé sur une piste de texte du flux, dont
@@ -881,12 +901,15 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   /// Une tentative s'arrête à [_syncCues] répliques, ou après [_syncTimeout]
   /// de lecture avec au moins [_syncMinCues] répliques. Sans accord net, une
   /// nouvelle tentative repart sur les répliques suivantes, [_syncAttempts]
-  /// fois au plus ; le sous-titre reste alors tel quel. La piste suivie n'est
-  /// jamais affichée.
+  /// fois au plus ; la voix du film prend alors le relais. La piste suivie
+  /// n'est jamais affichée. Sans piste de texte, la voix sert d'emblée.
   void _syncWithStream(String subtitle, {required double scale}) {
     _stopSync();
     final reference = _session.referenceTextTrack;
-    if (reference == null) return;
+    if (reference == null) {
+      _syncWithSpeech();
+      return;
+    }
     final candidate = subripStarts(subtitle);
     // En millisecondes : un retour en arrière ne compte pas deux fois une
     // réplique déjà relevée.
@@ -912,6 +935,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       final l10n = context.l10n;
       if (sync != null && sync.confidence >= _syncConfidence) {
         _stopSync();
+        _trackSyncOffset = sync.offset;
         unawaited(_setDelay(sync.offset));
         _showNotice(l10n.subtitleAutoSynced(_formatDelay(sync.offset)));
       } else if (attempt < _syncAttempts) {
@@ -919,8 +943,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
         starts.clear();
         played = Duration.zero;
       } else {
-        _stopSync();
-        _showNotice(l10n.subtitleSyncFailed, duration: _syncNoticeDuration);
+        _syncWithSpeech();
       }
     }
 
@@ -936,6 +959,43 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     });
   }
 
+  /// Recale le sous-titre téléchargé sur la voix du film : de courts extraits
+  /// du son, écoutés pendant la lecture, donnent le décalage. Une fois calé,
+  /// il est revérifié de temps en temps, et après un saut.
+  void _syncWithSpeech() {
+    _stopSync();
+    final cues = _externalCues;
+    if (cues == null) return;
+    late final SpeechSyncSession session;
+    session = SpeechSyncSession(
+      listen: _engine.listenToSpeech,
+      cues: cues,
+      scale: _externalScale,
+      onEvent: (event) => _onSpeechSync(session, event),
+    );
+    _speechSync = session;
+    setState(() => _syncing = true);
+    _syncClock = Timer.periodic(_syncTick, (_) {
+      if (_state.status != PlaybackStatus.playing) return;
+      unawaited(session.tick(_state.position, step: _syncTick));
+    });
+  }
+
+  void _onSpeechSync(SpeechSyncSession session, SpeechSyncEvent event) {
+    if (!mounted || _speechSync != session || _manualDelay) return;
+    final l10n = context.l10n;
+    switch (event) {
+      case SpeechSyncFound(:final offset):
+        // La mention s'efface, la vérification continue sans bruit.
+        if (_syncing) setState(() => _syncing = false);
+        unawaited(_setDelay(offset));
+        _showNotice(l10n.subtitleAutoSynced(_formatDelay(offset)));
+      case SpeechSyncFailed():
+        _stopSync();
+        _showNotice(l10n.subtitleSyncFailed, duration: _syncNoticeDuration);
+    }
+  }
+
   /// Arrête la synchronisation : un autre sous-titre, une piste du flux, un
   /// réglage à la main, ou sa fin.
   void _stopSync() {
@@ -943,7 +1003,42 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     _referenceCues = null;
     _syncClock?.cancel();
     _syncClock = null;
+    if (_speechSync case final speech?) {
+      speech.stop();
+      _speechReport = speech.report;
+      _speechSync = null;
+    }
     if (_syncing && mounted) setState(() => _syncing = false);
+  }
+
+  /// Bilan du dernier recalage automatique, `null` s'il n'y en a pas eu.
+  String? _syncNote() {
+    final l10n = context.l10n;
+    if (_trackSyncOffset case final offset?) {
+      return l10n.subtitleSyncReportTrack(_formatDelay(offset));
+    }
+    final speech = _speechSync;
+    final report = speech?.report ?? _speechReport;
+    if (report == null || report.listens == 0) return null;
+    final excerpts = l10n.subtitleSyncExcerpts(report.listens);
+    final seconds = _decimal(report.computing.inMilliseconds / 1000);
+    if (report.offset case final offset?) {
+      return l10n.subtitleSyncReportVoice(
+        _formatDelay(offset),
+        excerpts,
+        seconds,
+      );
+    }
+    // Encore en recherche : la mention à l'écran le dit déjà.
+    if (speech != null && speech.searching) return null;
+    final reason = switch (report.failure) {
+      SpeechFailure.unsupported => l10n.subtitleSyncReasonUnsupported,
+      SpeechFailure.noDecoder => l10n.subtitleSyncReasonNoDecoder,
+      SpeechFailure.notBuffered => l10n.subtitleSyncReasonNotBuffered,
+      SpeechFailure.undecodable => l10n.subtitleSyncReasonUndecodable,
+      null => l10n.subtitleSyncReasonNoSpeech,
+    };
+    return l10n.subtitleSyncReportFailed(reason, excerpts, seconds);
   }
 
   Future<void> _setDelay(Duration delay) async {
@@ -954,12 +1049,16 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
         .saveDelay(widget.target.item.contentKey, delay);
   }
 
-  String _formatDelay(Duration delay) {
-    final number = (delay.inMilliseconds / 1000).toStringAsFixed(1);
-    final text = context.l10n.localeName == 'en'
+  String _formatDelay(Duration delay) =>
+      '${delay > Duration.zero ? '+' : ''}'
+      '${_decimal(delay.inMilliseconds / 1000)} s';
+
+  /// Un chiffre après la virgule, décimale à l'anglaise en anglais seulement.
+  String _decimal(double value) {
+    final number = value.toStringAsFixed(1);
+    return context.l10n.localeName == 'en'
         ? number
         : number.replaceAll('.', ',');
-    return '${delay > Duration.zero ? '+' : ''}$text s';
   }
 
   Future<String> _temporarySubtitle(String subtitle) async {
@@ -989,6 +1088,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   Future<void> _adjustDelay() => showSubtitleDelay(
     context,
     initial: _subtitleDelay,
+    note: _syncNote(),
     onChanged: (delay) {
       _manualDelay = true;
       _stopSync();

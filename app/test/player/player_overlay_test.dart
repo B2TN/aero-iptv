@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:aero_iptv/app/app_state.dart';
 import 'package:aero_iptv/app/di/infrastructure_providers.dart';
@@ -194,6 +195,68 @@ final class _ShiftedSubtitles implements SubtitleSearchRepository {
       '${index + 1}\n00:01:${((ms - 2400 - 60000) / 1000).toStringAsFixed(3).padLeft(6, '0').replaceAll('.', ',')}'
           ' --> 00:03:00,000\nRéplique $index\n',
   ].join('\n');
+}
+
+/// Une réplique toutes les 4 à 9 s pendant 10 minutes, chacune nommée.
+final List<SubtitleCue> _spokenCues = () {
+  final random = Random(4);
+  final cues = <SubtitleCue>[];
+  var at = 3000;
+  while (at < 600000) {
+    final length = 1000 + random.nextInt(2500);
+    cues.add((
+      start: Duration(milliseconds: at),
+      end: Duration(milliseconds: at + length),
+      text: 'Réplique ${cues.length}',
+    ));
+    at += length + 1000 + random.nextInt(4500);
+  }
+  return cues;
+}();
+
+String _srtTime(Duration time) {
+  String two(int value) => value.toString().padLeft(2, '0');
+  final ms = (time.inMilliseconds % 1000).toString().padLeft(3, '0');
+  return '${two(time.inHours)}:${two(time.inMinutes % 60)}:'
+      '${two(time.inSeconds % 60)},$ms';
+}
+
+/// Un seul sous-titre trouvé, à la même cadence que la vidéo :
+/// [_spokenCues].
+final class _SpokenSubtitles implements SubtitleSearchRepository {
+  @override
+  Future<List<SubtitleResult>> search(SubtitleQuery query) async => const [
+    SubtitleResult(
+      id: '2',
+      source: SubtitleSource.openSubtitles,
+      language: 'fr',
+      release: 'Lagon.VOSTFR',
+      address: 'https://s/2',
+      framesPerSecond: 23.976,
+    ),
+  ];
+
+  @override
+  Future<String> download(SubtitleResult result) async => [
+    for (final (index, cue) in _spokenCues.indexed)
+      '${index + 1}\n${_srtTime(cue.start)} --> ${_srtTime(cue.end)}\n'
+          '${cue.text}\n',
+  ].join('\n');
+}
+
+/// 90 s de son à partir de 2 minutes, où l'on parle quand les répliques
+/// décalées de [shift] s'affichent.
+SpeechListening _voice(Duration shift) {
+  const from = Duration(minutes: 2);
+  final frames = Uint8List(9000);
+  for (final cue in _spokenCues) {
+    final start = (cue.start + shift - from).inMilliseconds ~/ 10;
+    final end = (cue.end + shift - from).inMilliseconds ~/ 10 - 30;
+    for (var i = max(0, start); i < min(frames.length, end); i++) {
+      frames[i] = speechVoice;
+    }
+  }
+  return SpeechListening.heard(SpeechTrack(start: from, frames: frames));
 }
 
 /// Une clé DeepL dont le quota est atteint : HTTP 456.
@@ -1272,9 +1335,8 @@ void main() {
       }
     }
 
-    testWidgets('sans accord, trois essais puis une notice discrète', (
-      tester,
-    ) async {
+    testWidgets('sans accord, trois essais, puis la voix, puis une notice '
+        'discrète', (tester) async {
       final engine = await chooseSubtitle(tester);
       // Des répliques sans rapport avec le sous-titre choisi.
       for (var i = 0; i < 36; i++) {
@@ -1283,13 +1345,24 @@ void main() {
       }
       await settle(tester);
 
+      // La voix prend le relais : la mention reste.
+      expect(engine.referenceCues.hasListener, isFalse);
+      expect(find.text('Synchronisation des sous-titres…'), findsOneWidget);
+      expect(engine.listenCalls, 0);
+
+      // Ce flux ne se laisse pas écouter.
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      await settle(tester);
+
+      expect(engine.listenCalls, 1);
       expect(engine.delays.where((delay) => delay != Duration.zero), isEmpty);
       expect(
         find.textContaining('Recalage automatique impossible'),
         findsOneWidget,
       );
       expect(find.text('Synchronisation des sous-titres…'), findsNothing);
-      expect(engine.referenceCues.hasListener, isFalse);
       await _leave(tester);
     });
 
@@ -1347,6 +1420,156 @@ void main() {
       // Douze relevés, mais six répliques : la synchro continue.
       expect(find.text('Synchronisation des sous-titres…'), findsOneWidget);
       expect(engine.delays.last, Duration.zero);
+      await _leave(tester);
+    });
+  });
+
+  group('synchronisation sur la voix', () {
+    const noText = PlaybackState(
+      status: PlaybackStatus.playing,
+      position: Duration(minutes: 2),
+      duration: Duration(minutes: 40),
+    );
+
+    Future<_Engine> chooseSubtitle(
+      WidgetTester tester, {
+      List<SpeechListening> listenings = const [],
+    }) async {
+      final engine = await _pump(
+        tester,
+        _target(ContentKind.movie),
+        state: noText,
+        subtitles: _SpokenSubtitles(),
+      );
+      engine.listenings.addAll(listenings);
+      await tester.tap(find.text('Sous-titres'));
+      await tester.pump();
+      await tester.pump();
+      await tester.tap(find.text('Rechercher des sous-titres'));
+      for (var i = 0; i < 4; i++) {
+        await tester.pump();
+      }
+      await tester.tap(find.text('Lagon.VOSTFR'));
+      for (var i = 0; i < 6; i++) {
+        await tester.pump();
+      }
+      return engine;
+    }
+
+    /// Secondes de lecture, une à une, comme l'horloge de la synchro.
+    Future<void> play(WidgetTester tester, int seconds) async {
+      for (var i = 0; i < seconds; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      for (var i = 0; i < 4; i++) {
+        await tester.pump();
+      }
+    }
+
+    Future<void> openSubtitleMenu(WidgetTester tester, String entry) async {
+      // Les commandes, reparties d'elles-mêmes, reviennent d'un clic.
+      if (find.text('Sous-titres').evaluate().isEmpty) {
+        await tester.tapAt(const Offset(960, 300));
+        await tester.pump();
+        await tester.pump();
+      }
+      await tester.tap(find.text('Sous-titres'));
+      await tester.pump();
+      await tester.pump();
+      await tester.tap(find.text(entry));
+      await tester.pump();
+      await tester.pump();
+    }
+
+    testWidgets('sans piste de texte, la voix recale le sous-titre', (
+      tester,
+    ) async {
+      final engine = await chooseSubtitle(
+        tester,
+        listenings: [_voice(const Duration(milliseconds: 2400))],
+      );
+      expect(engine.loadedSubtitles, hasLength(1));
+      expect(engine.referenceTracks, isEmpty);
+      expect(find.text('Synchronisation des sous-titres…'), findsOneWidget);
+
+      // Le relais reçoit d'abord assez du film.
+      await play(tester, 3);
+      expect(engine.listenCalls, 0);
+      await play(tester, 2);
+
+      expect(engine.listenCalls, 1);
+      expect(engine.delays.last, const Duration(milliseconds: 2400));
+      expect(
+        find.text('Sous-titres recalés automatiquement (+2,4 s)'),
+        findsOneWidget,
+      );
+      expect(find.text('Synchronisation des sous-titres…'), findsNothing);
+
+      // Le bilan accompagne le réglage du décalage.
+      await openSubtitleMenu(tester, 'Décalage des sous-titres');
+      expect(
+        find.textContaining('+2,4 s, sur la voix (1 extrait écouté'),
+        findsOneWidget,
+      );
+      await _leave(tester);
+    });
+
+    testWidgets('en pause, la synchro attend', (tester) async {
+      final engine = await chooseSubtitle(
+        tester,
+        listenings: [_voice(const Duration(milliseconds: 2400))],
+      );
+      engine.emit(noText.copyWith(status: PlaybackStatus.paused));
+      await play(tester, 10);
+      expect(engine.listenCalls, 0);
+
+      engine.emit(noText);
+      await play(tester, 5);
+      expect(engine.listenCalls, 1);
+      await _leave(tester);
+    });
+
+    testWidgets('un son illisible laisse le sous-titre et le dit', (
+      tester,
+    ) async {
+      final engine = await chooseSubtitle(
+        tester,
+        listenings: [const SpeechListening.failed(SpeechFailure.noDecoder)],
+      );
+      await play(tester, 5);
+
+      expect(engine.delays.where((delay) => delay != Duration.zero), isEmpty);
+      expect(
+        find.text(
+          'Recalage automatique impossible. Essayez Sous-titres › '
+          "Synchroniser à l'oreille.",
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Synchronisation des sous-titres…'), findsNothing);
+
+      // Plus aucune écoute.
+      await play(tester, 60);
+      expect(engine.listenCalls, 1);
+      await openSubtitleMenu(tester, 'Décalage des sous-titres');
+      expect(find.textContaining('décodeur audio absent'), findsOneWidget);
+      await _leave(tester);
+    });
+
+    testWidgets('un réglage à la main arrête la synchro', (tester) async {
+      final engine = await chooseSubtitle(
+        tester,
+        listenings: [_voice(const Duration(milliseconds: 2400))],
+      );
+      await openSubtitleMenu(tester, 'Décalage des sous-titres');
+      await tester.tap(find.text('Plus tard'));
+      await tester.pump();
+      await _press(tester, LogicalKeyboardKey.escape);
+      expect(find.text('Synchronisation des sous-titres…'), findsNothing);
+
+      await play(tester, 30);
+      expect(engine.listenCalls, 0);
+      expect(engine.delays.last, const Duration(milliseconds: 100));
       await _leave(tester);
     });
   });

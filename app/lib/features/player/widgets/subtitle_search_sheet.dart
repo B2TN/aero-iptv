@@ -378,23 +378,31 @@ class _ResultLine extends StatelessWidget {
 
 /// Réglage du décalage des sous-titres, par pas d'un dixième de seconde.
 /// [onChanged] reçoit chaque nouvelle valeur, appliquée aussitôt.
+/// [note] dit comment s'est passé le dernier recalage automatique.
 Future<void> showSubtitleDelay(
   BuildContext context, {
   required Duration initial,
   required ValueChanged<Duration> onChanged,
+  String? note,
 }) => showAeroOverlay<void>(
   context,
   label: context.l10n.playerSubtitlesDelay,
-  builder: (context) => _SubtitleDelay(initial: initial, onChanged: onChanged),
+  builder: (context) =>
+      _SubtitleDelay(initial: initial, onChanged: onChanged, note: note),
 );
 
 const Duration _delayStep = Duration(milliseconds: 100);
 
 class _SubtitleDelay extends StatefulWidget {
-  const _SubtitleDelay({required this.initial, required this.onChanged});
+  const _SubtitleDelay({
+    required this.initial,
+    required this.onChanged,
+    this.note,
+  });
 
   final Duration initial;
   final ValueChanged<Duration> onChanged;
+  final String? note;
 
   @override
   State<_SubtitleDelay> createState() => _SubtitleDelayState();
@@ -462,6 +470,14 @@ class _SubtitleDelayState extends State<_SubtitleDelay> {
                 label: l10n.subtitleDelayDone,
                 onSelect: () => Navigator.of(context).pop(),
               ),
+              if (widget.note case final note?) ...[
+                const SizedBox(height: 14),
+                Text(
+                  note,
+                  style: AeroText.caption,
+                  textAlign: TextAlign.center,
+                ),
+              ],
             ],
           ),
         ),

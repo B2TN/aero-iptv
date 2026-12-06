@@ -599,12 +599,84 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get subtitleSyncFailed =>
-      'Recalage automatique impossible : ajustez le décalage dans Sous-titres si besoin.';
+      'Recalage automatique impossible. Essayez Sous-titres › Synchroniser à l\'oreille.';
 
   @override
   String subtitleAutoSynced(String offset) {
     return 'Sous-titres recalés automatiquement ($offset)';
   }
+
+  @override
+  String subtitleSyncReportTrack(String offset) {
+    return 'Dernier recalage automatique : $offset, sur la piste de texte du flux.';
+  }
+
+  @override
+  String subtitleSyncReportVoice(
+    String offset,
+    String excerpts,
+    String seconds,
+  ) {
+    return 'Dernier recalage automatique : $offset, sur la voix ($excerpts, $seconds s de calcul).';
+  }
+
+  @override
+  String subtitleSyncReportFailed(
+    String reason,
+    String excerpts,
+    String seconds,
+  ) {
+    return 'Recalage sur la voix impossible : $reason ($excerpts, $seconds s de calcul).';
+  }
+
+  @override
+  String subtitleSyncExcerpts(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count extraits écoutés',
+      one: '1 extrait écouté',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get subtitleSyncReasonUnsupported =>
+      'ce flux ne permet pas d\'écouter le son';
+
+  @override
+  String get subtitleSyncReasonNoDecoder => 'décodeur audio absent';
+
+  @override
+  String get subtitleSyncReasonNotBuffered => 'pas assez de son en mémoire';
+
+  @override
+  String get subtitleSyncReasonUndecodable => 'son illisible';
+
+  @override
+  String get subtitleSyncReasonNoSpeech => 'pas assez de dialogues';
+
+  @override
+  String get subtitleSyncByEar => 'Synchroniser à l\'oreille';
+
+  @override
+  String get subtitleEarHint =>
+      'Appuyez sur OK dès que vous entendez cette réplique.';
+
+  @override
+  String get subtitleEarArrows =>
+      'Les flèches ← et → choisissent une autre réplique.';
+
+  @override
+  String get subtitleEarHeard => 'Je l\'entends';
+
+  @override
+  String subtitleEarApplied(String offset) {
+    return 'Sous-titres décalés de $offset';
+  }
+
+  @override
+  String get subtitleEarNoCue => 'Aucune réplique à venir dans ce sous-titre.';
 
   @override
   String get playerSubtitlesSearch => 'Rechercher des sous-titres';
@@ -1142,6 +1214,10 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get licensesCharts =>
       'Tendances sans clé TMDB : classements publics d\'Apple.';
+
+  @override
+  String get licensesSpeech =>
+      'Recalage sur la voix : détecteur de voix de WebRTC (BSD-3) et FFmpeg (LGPL).';
 
   @override
   String get actionClose => 'Fermer';

@@ -597,12 +597,82 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get subtitleSyncFailed =>
-      'Couldn\'t sync automatically: adjust the timing in Subtitles if needed.';
+      'Couldn\'t sync automatically. Try Subtitles › Sync by ear.';
 
   @override
   String subtitleAutoSynced(String offset) {
     return 'Subtitles synced automatically ($offset)';
   }
+
+  @override
+  String subtitleSyncReportTrack(String offset) {
+    return 'Last automatic sync: $offset, on the stream\'s text track.';
+  }
+
+  @override
+  String subtitleSyncReportVoice(
+    String offset,
+    String excerpts,
+    String seconds,
+  ) {
+    return 'Last automatic sync: $offset, on the voices ($excerpts, $seconds s of computing).';
+  }
+
+  @override
+  String subtitleSyncReportFailed(
+    String reason,
+    String excerpts,
+    String seconds,
+  ) {
+    return 'Voice sync failed: $reason ($excerpts, $seconds s of computing).';
+  }
+
+  @override
+  String subtitleSyncExcerpts(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count excerpts heard',
+      one: '1 excerpt heard',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get subtitleSyncReasonUnsupported =>
+      'this stream doesn\'t let the app hear its sound';
+
+  @override
+  String get subtitleSyncReasonNoDecoder => 'audio decoder missing';
+
+  @override
+  String get subtitleSyncReasonNotBuffered => 'not enough sound in memory';
+
+  @override
+  String get subtitleSyncReasonUndecodable => 'unreadable sound';
+
+  @override
+  String get subtitleSyncReasonNoSpeech => 'not enough dialogue';
+
+  @override
+  String get subtitleSyncByEar => 'Sync by ear';
+
+  @override
+  String get subtitleEarHint => 'Press OK as soon as you hear this line.';
+
+  @override
+  String get subtitleEarArrows => 'Use ← and → to pick another line.';
+
+  @override
+  String get subtitleEarHeard => 'I hear it';
+
+  @override
+  String subtitleEarApplied(String offset) {
+    return 'Subtitles shifted by $offset';
+  }
+
+  @override
+  String get subtitleEarNoCue => 'No upcoming line in these subtitles.';
 
   @override
   String get playerSubtitlesSearch => 'Search for subtitles';
@@ -1137,6 +1207,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get licensesCharts =>
       'Trends without a TMDB key: Apple\'s public charts.';
+
+  @override
+  String get licensesSpeech =>
+      'Voice sync: WebRTC voice detector (BSD-3) and FFmpeg (LGPL).';
 
   @override
   String get actionClose => 'Close';
