@@ -82,6 +82,20 @@ final class _Harness {
 
 SpeechListening _heard(SpeechTrack speech) => SpeechListening.heard(speech);
 
+/// Seconde de lecture où la vérification suivante a lieu, si la précédente
+/// a eu lieu à [from] avec le décalage [delay] : douze répliques affichées
+/// depuis, et au moins 45 s plus tard.
+int _nextCheck(int from, Duration delay) {
+  var shown = 0;
+  for (final cue in _cues) {
+    final at = (cue.start + delay).inMilliseconds;
+    if (at > from * 1000 && ++shown == 12) {
+      return max(from + 45, (at + 999) ~/ 1000);
+    }
+  }
+  throw StateError('pas assez de répliques');
+}
+
 void main() {
   test('un extrait net recale le sous-titre dès la première écoute', () async {
     final harness = _Harness([
@@ -134,22 +148,63 @@ void main() {
     expect((found.offset.inMilliseconds + 4000).abs(), lessThanOrEqualTo(150));
   });
 
-  test('vérifie toutes les 5 minutes, et ne change que sur deux extraits '
-      'qui s accordent', () async {
+  test('une fois calé, vérifie toutes les douze répliques affichées', () async {
+    const delay = Duration(seconds: 1);
+    final harness = _Harness([
+      for (var i = 0; i < 6; i++) _heard(_voice(delay)),
+    ]);
+    await harness.play(400);
+
+    final expected = [4];
+    while (true) {
+      final next = _nextCheck(expected.last, delay);
+      if (next > 400) break;
+      expected.add(next);
+    }
+    expect(harness.calls, expected);
+    // Une minute et demie environ entre deux vérifications.
+    expect(expected.length, greaterThanOrEqualTo(4));
+    for (var i = 1; i < expected.length; i++) {
+      expect(expected[i] - expected[i - 1], inInclusiveRange(45, 150));
+    }
+    // Même décalage : rien ne change.
+    expect(harness.events, hasLength(1));
+  });
+
+  test('un extrait net affine aussitôt un petit écart', () async {
     final harness = _Harness([
       _heard(_voice(const Duration(seconds: 1))),
-      // Même décalage : rien ne change.
-      _heard(_voice(const Duration(seconds: 1))),
+      _heard(_voice(const Duration(milliseconds: 1600))),
+    ]);
+    await harness.play(200);
+
+    final found = harness.events.whereType<SpeechSyncFound>().toList();
+    expect(found, hasLength(2));
+    expect(found[1].first, isFalse);
+    expect(
+      (found[1].offset.inMilliseconds - 1600).abs(),
+      lessThanOrEqualTo(150),
+    );
+    expect(harness.calls[1], _nextCheck(4, const Duration(seconds: 1)));
+  });
+
+  test('un grand écart ne change rien sans être confirmé par l extrait '
+      'suivant', () async {
+    const one = Duration(seconds: 1);
+    final harness = _Harness([
+      _heard(_voice(one)),
       // Un écart isolé n'est pas suivi...
       _heard(_voice(const Duration(seconds: 6))),
-      _heard(_voice(const Duration(seconds: 1))),
+      _heard(_voice(one)),
       // ...un écart confirmé l'est.
       _heard(_voice(const Duration(seconds: 6))),
       _heard(_voice(const Duration(seconds: 6))),
     ]);
-    await harness.play(4 + 300 * 3 + 50);
+    await harness.play(400);
 
-    expect(harness.calls, [4, 304, 604, 624, 924, 944]);
+    final first = _nextCheck(4, one);
+    final second = _nextCheck(first + 20, one);
+    expect(harness.calls.take(5), [4, first, first + 20, second, second + 20]);
     final found = harness.events.whereType<SpeechSyncFound>().toList();
     expect(found, hasLength(2));
     expect(found[0].first, isTrue);
@@ -159,6 +214,23 @@ void main() {
       lessThanOrEqualTo(150),
     );
   });
+
+  test(
+    'une vérification sans voix attend les douze répliques suivantes',
+    () async {
+      const one = Duration(seconds: 1);
+      final harness = _Harness([
+        _heard(_voice(one)),
+        _heard(_music()),
+        _heard(_voice(one)),
+      ]);
+      await harness.play(300);
+
+      final first = _nextCheck(4, one);
+      expect(harness.calls.take(3), [4, first, _nextCheck(first, one)]);
+      expect(harness.events, hasLength(1));
+    },
+  );
 
   test('un saut relance une écoute 20 s plus tard', () async {
     final harness = _Harness([

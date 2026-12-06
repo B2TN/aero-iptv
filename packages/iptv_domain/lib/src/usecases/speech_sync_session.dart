@@ -6,7 +6,7 @@ sealed class SpeechSyncEvent {
 }
 
 /// Un décalage à appliquer au sous-titre : le premier trouvé, ou une
-/// correction confirmée plus tard dans le film.
+/// correction trouvée plus tard dans le film.
 final class SpeechSyncFound extends SpeechSyncEvent {
   const SpeechSyncFound(this.offset, {required this.first});
 
@@ -56,9 +56,13 @@ const Duration _firstListen = Duration(seconds: 4);
 /// Nouvelle écoute après un extrait sans résultat net.
 const Duration _retry = Duration(seconds: 20);
 
-/// Vérification d'un sous-titre déjà calé : une coupure du film, ou une autre
-/// version, peut le décaler plus loin.
-const Duration _recheck = Duration(minutes: 5);
+/// Vérification d'un sous-titre déjà calé, après ce nombre de répliques
+/// affichées : une coupure du film, ou une autre version, peut le décaler
+/// plus loin.
+const int _recheckCues = 12;
+
+/// Mais pas plus souvent : chaque écoute décode une minute et demie de son.
+const Duration _recheckMin = Duration(seconds: 45);
 
 /// Après un saut, le relais repart de la nouvelle position.
 const Duration _afterSeek = Duration(seconds: 20);
@@ -67,17 +71,22 @@ const Duration _afterSeek = Duration(seconds: 20);
 const Duration _seekJump = Duration(seconds: 5);
 
 /// Un nouveau décalage plus proche de l'ancien ne change rien.
-const Duration _tolerance = Duration(milliseconds: 300);
+const Duration _unchanged = Duration(milliseconds: 100);
+
+/// Jusqu'à cet écart, un extrait net suffit à affiner le décalage ; au-delà,
+/// l'extrait suivant doit le confirmer.
+const Duration _refine = Duration(seconds: 1);
 
 /// Écoutes sans résultat avant de renoncer, soit environ trois minutes.
 const int _attempts = 8;
 
 /// Recale un sous-titre sur la voix du film, extrait après extrait, puis
-/// vérifie de temps en temps qu'il reste calé.
+/// vérifie toutes les [_recheckCues] répliques qu'il reste calé.
 ///
 /// Un décalage s'applique quand un extrait le donne avec netteté, ou quand
-/// deux extraits successifs s'accordent. Plus tard dans le film, il ne change
-/// que si deux extraits s'accordent sur un autre.
+/// deux extraits successifs s'accordent. Plus tard dans le film, un extrait
+/// net l'affine de moins de [_refine] ; un plus grand écart doit être
+/// confirmé par l'extrait suivant.
 final class SpeechSyncSession {
   SpeechSyncSession({
     required Future<SpeechListening> Function() listen,
@@ -100,6 +109,10 @@ final class SpeechSyncSession {
   Duration _played = Duration.zero;
   Duration _next = _firstListen;
   Duration? _position;
+
+  /// Position de la dernière vérification : les répliques affichées depuis
+  /// sont comptées. `null` après un saut, où la vérification n'attend pas.
+  Duration? _checkFrom;
   bool _busy = false;
   bool _stopped = false;
   int _misses = 0;
@@ -107,7 +120,8 @@ final class SpeechSyncSession {
   /// Décalage appliqué, `null` tant qu'aucun n'a été trouvé.
   Duration? _applied;
 
-  /// Résultat précédent, pour l'accord de deux extraits.
+  /// Résultat précédent, pour l'accord de deux extraits. Une fois calé, un
+  /// écart en attente de confirmation.
   SpeechSync? _previous;
 
   int _listens = 0;
@@ -138,8 +152,12 @@ final class SpeechSyncSession {
     if (last != null && (position - last - step).abs() > _seekJump) {
       _next = _played + _afterSeek;
       _previous = null;
+      _checkFrom = null;
     }
     if (_busy || _played < _next) return;
+    if (_applied != null && _previous == null && !_cuesShownSince(position)) {
+      return;
+    }
     _busy = true;
     try {
       await _listenOnce();
@@ -149,6 +167,26 @@ final class SpeechSyncSession {
   }
 
   void stop() => _stopped = true;
+
+  /// Vrai quand [_recheckCues] répliques se sont affichées depuis la
+  /// dernière vérification.
+  bool _cuesShownSince(Duration position) {
+    final from = _checkFrom;
+    if (from == null) return true;
+    final delay = _applied ?? Duration.zero;
+    var shown = 0;
+    for (final cue in _cues) {
+      final at = cue.start * _scale + delay;
+      if (at > position) break;
+      if (at > from && ++shown >= _recheckCues) return true;
+    }
+    return false;
+  }
+
+  void _scheduleCheck() {
+    _next = _played + _recheckMin;
+    _checkFrom = _position;
+  }
 
   Future<void> _listenOnce() async {
     final clock = _clock()..start();
@@ -204,19 +242,25 @@ final class SpeechSyncSession {
     _next = _played + _retry;
   }
 
-  /// Vérifie un sous-titre déjà calé ; un écart ne compte qu'une fois
-  /// confirmé par l'extrait suivant.
+  /// Vérifie un sous-titre déjà calé : un extrait net affine le décalage, un
+  /// grand écart attend la confirmation de l'extrait suivant.
   void _check(SpeechSync? sync) {
     final applied = _applied!;
     final previous = _previous;
     if (sync == null) {
-      // Un écart en attente de confirmation est réécouté bientôt.
-      _next = _played + (previous == null ? _recheck : _retry);
+      // Sans voix à comparer, un écart en attente est oublié.
+      _previous = null;
+      _scheduleCheck();
       return;
     }
-    if ((sync.offset - applied).abs() <= _tolerance) {
+    final gap = (sync.offset - applied).abs();
+    if (gap <= _unchanged) {
       _previous = null;
-      _next = _played + _recheck;
+      _scheduleCheck();
+      return;
+    }
+    if (gap <= _refine && isSureSpeechSync(sync)) {
+      _apply(sync.offset, first: false);
       return;
     }
     _previous = sync;
@@ -234,7 +278,7 @@ final class SpeechSyncSession {
     _applied = offset;
     _previous = null;
     _misses = 0;
-    _next = _played + _recheck;
+    _scheduleCheck();
     _onEvent(SpeechSyncFound(offset, first: first));
   }
 
