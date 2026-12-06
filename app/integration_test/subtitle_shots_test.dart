@@ -477,6 +477,37 @@ void main() {
     await shot(tester, '11_oreille_appliquee');
   });
 
+  testWidgets('issue de la synchro, commandes cachées', (tester) async {
+    final engine = await open(
+      tester,
+      state: _noText,
+      search: _Search(subtitle: _episodeSubrip),
+    );
+    // Première écoute trop tôt : la suivante, 20 s plus tard, trouve le
+    // décalage alors que les commandes se sont cachées.
+    engine.listenings.addAll([
+      const SpeechListening.failed(SpeechFailure.notBuffered),
+      _voice(),
+    ]);
+    await chooseSubtitle(tester);
+    await wait(tester, 25000);
+    await shot(tester, '14_recale_commandes_cachees');
+  });
+
+  testWidgets('échec de la synchro, commandes cachées', (tester) async {
+    final engine = await open(
+      tester,
+      state: _noText,
+      search: _Search(subtitle: _episodeSubrip),
+    );
+    engine.listenings.add(
+      const SpeechListening.failed(SpeechFailure.notBuffered),
+    );
+    await chooseSubtitle(tester);
+    await wait(tester, 25000);
+    await shot(tester, '15_echec_commandes_cachees');
+  });
+
   testWidgets('synchro sur la voix impossible', (tester) async {
     await open(
       tester,
