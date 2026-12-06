@@ -45,6 +45,7 @@ flutter:
     - assets/aero/icons/
     - assets/fonts/Inter-OFL.txt
     - assets/fonts/NotoSansArabic-OFL.txt
+    - assets/licenses/WebRTC-BSD.txt
   # Inter (rsms/inter 4.1) et Noto Sans Arabic, sous licence SIL OFL 1.1.
   fonts:
     - family: Inter
