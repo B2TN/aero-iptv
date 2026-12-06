@@ -41,7 +41,7 @@ The sources and build recipes are available here:
 
 ## FFmpeg for subtitle sync on Windows
 
-To sync subtitles on the audio, the app decodes a few minutes of sound with FFmpeg. On Android it uses the FFmpeg already inside `libmpv.so`. On Windows, `libmpv-2.dll` does not expose it, so the installer adds a reduced FFmpeg 6.0, as separate files next to the app: `avcodec-60.dll`, `avformat-60.dll`, `avutil-58.dll` and `swresample-4.dll`.
+To sync subtitles on the audio, the app decodes short excerpts of the sound, about a minute and a half each, with FFmpeg. On Android it uses the FFmpeg already inside `libmpv.so`. On Windows, `libmpv-2.dll` does not expose it, so the installer adds a reduced FFmpeg 6.0, as separate files next to the app: `avcodec-60.dll`, `avformat-60.dll`, `avutil-58.dll` and `swresample-4.dll`.
 
 It is licensed under the [LGPL v2.1 or later](../app/windows/ffmpeg/COPYING.LGPLv2.1.txt), built without GPL or non-free code, with only a few demuxers and audio decoders. You can replace these files with your own build:
 

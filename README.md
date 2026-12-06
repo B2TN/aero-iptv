@@ -69,7 +69,8 @@ What changes from one version to the next is on the [releases page](https://gith
 
 - **Subtitles from the video itself**, in any of its languages.
 - **Search for subtitles** from the player, on OpenSubtitles and Addic7ed, with no account and no key. The search opens over the paused video, filled in with the title, season and episode, in the app's language; you can change any of them. The subtitles made for your video's frame rate come first, and the one you choose is kept for that movie or episode.
-- **Synced automatically**: subtitles written for another frame rate are rescaled, and when the video has a text subtitle track in any language, the downloaded subtitles are lined up with it. You can still move them earlier or later by tenths of a second.
+- **Synced automatically**: subtitles written for another frame rate are rescaled. Then the downloaded subtitles are lined up with a text subtitle track of the video, in any language, or, when there is none, with the voices of the movie: the app listens to short excerpts of the sound, in the background, and checks again every few minutes.
+- **Sync by ear**: if the timing is still off, **Subtitles**, **Sync by ear** shows an upcoming line; press OK on the remote when you hear it. You can also move the subtitles earlier or later by tenths of a second.
 - **Their appearance**: size, font, color, edge, background, opacity and position, with a live preview.
 - **Translated subtitles** in the language of your choice, with a free [DeepL](https://www.deepl.com/your-account/keys) key entered in **Settings**, **Subtitles**. If a translation fails, for example when the DeepL quota is reached, the subtitle search opens by itself. Subtitles drawn as images (PGS, VobSub) contain no text to translate.
 
@@ -165,6 +166,13 @@ It depends on your country and on your playlist: the app only shows popular titl
 </details>
 
 <details>
+<summary><strong>The downloaded subtitles are out of sync.</strong></summary>
+
+Let the video play for a few seconds: the app lines them up by itself and says so with a short message. If it can't, open **Subtitles**, **Sync by ear** and press OK when you hear the line shown, or adjust **Subtitle timing**, which also tells how the last automatic sync went.
+
+</details>
+
+<details>
 <summary><strong>A movie or a channel won't start.</strong></summary>
 
 Try another version from its page or from the player, or **External player** to open it in another app. If it still fails, [report a bug](https://github.com/B2TN/aero-iptv/issues/new?template=bug.yml) with the device and what you see, but never your playlist address or login.
@@ -193,6 +201,7 @@ Feedback is public: **never post your username, password or playlist address.**
 - To find the intro and the end credits of an episode, it asks [TheIntroDB](https://theintrodb.org), [IntroDB](https://introdb.app) and [TVmaze](https://www.tvmaze.com). They only receive the series title, its public IDs, and the season and episode numbers.
 - To list the upcoming episodes of a series, and to describe episodes that TMDB doesn't, it asks TVmaze with the series title only.
 - When you search for subtitles, it asks Stremio's public OpenSubtitles add-on and Cinemeta catalog, and Gestdown for Addic7ed, with the title, year, season and episode numbers or the IMDb ID. TMDB may receive the title and year to find that ID.
+- To sync subtitles with the voices, the app analyzes short excerpts of the sound on your device. Nothing is recorded or sent.
 
 ## Content and rights
 
@@ -204,4 +213,4 @@ The project is written in Flutter, with media_kit (libmpv) for playback and Drif
 
 ## License
 
-© 2026 B2TN. Aero IPTV's code is released under the [GPL v3 license](LICENSE): you can use, modify and redistribute it, as long as your versions stay open under the same license. The Inter and Noto Sans Arabic typefaces are under the SIL Open Font License. See the [third-party licenses](docs/THIRD_PARTY_LICENSES.md).
+© 2026 B2TN. Aero IPTV's code is released under the [GPL v3 license](LICENSE): you can use, modify and redistribute it, as long as your versions stay open under the same license. The Inter and Noto Sans Arabic typefaces are under the SIL Open Font License. Subtitle sync on the voices uses WebRTC's voice detector (BSD 3-clause license) and, on Windows, a reduced build of FFmpeg 6.0 under the LGPL v2.1 or later, whose source and build script are linked there. See the [third-party licenses](docs/THIRD_PARTY_LICENSES.md).
