@@ -27,6 +27,10 @@ abstract interface class PlaybackEngine {
 
   Future<void> seek(Duration position);
 
+  /// Position exacte de la lecture, au centième de seconde près : l'état ne
+  /// la donne qu'une fois par seconde.
+  Future<Duration> currentPosition();
+
   /// Règle le volume, de 0 à 100.
   Future<void> setVolume(double percent);
 

@@ -247,6 +247,12 @@ final class _SlowEngine implements PlaybackEngine {
         : listenings.removeAt(0);
   }
 
+  @override
+  Future<Duration> currentPosition() async => exactPosition;
+
+  /// Position exacte rendue au lecteur, réglée par le test.
+  Duration exactPosition = Duration.zero;
+
   /// Écoutes du son rendues dans l'ordre, puis des échecs.
   final List<SpeechListening> listenings = [];
   int listenCalls = 0;

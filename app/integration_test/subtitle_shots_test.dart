@@ -77,6 +77,9 @@ final class _Engine implements PlaybackEngine {
       StreamController<Duration>().stream;
 
   @override
+  Future<Duration> currentPosition() async => Duration.zero;
+
+  @override
   Future<SpeechListening> listenToSpeech() async =>
       const SpeechListening.failed(SpeechFailure.unsupported);
 

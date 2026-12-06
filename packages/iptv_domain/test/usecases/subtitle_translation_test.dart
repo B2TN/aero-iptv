@@ -65,6 +65,9 @@ final class _Engine implements PlaybackEngine {
   Stream<Duration> referenceCueStarts(MediaTrack track) => const Stream.empty();
 
   @override
+  Future<Duration> currentPosition() async => Duration.zero;
+
+  @override
   Future<SpeechListening> listenToSpeech() async =>
       const SpeechListening.failed(SpeechFailure.unsupported);
 

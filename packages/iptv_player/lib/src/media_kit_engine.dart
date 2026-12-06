@@ -160,6 +160,21 @@ final class MediaKitEngine implements PlaybackEngine {
   Future<void> seek(Duration position) => player.seek(position);
 
   @override
+  Future<Duration> currentPosition() async {
+    if (_disposed) return _state.position;
+    final native = player.platform! as mk.NativePlayer;
+    try {
+      final seconds = double.tryParse(await native.getProperty('time-pos'));
+      if (seconds != null) {
+        return Duration(microseconds: (seconds * 1e6).round());
+      }
+    } on Object {
+      // Le lecteur a pu être libéré entre-temps.
+    }
+    return player.state.position;
+  }
+
+  @override
   Future<void> setVolume(double percent) => player.setVolume(percent);
 
   @override
