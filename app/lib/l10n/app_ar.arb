@@ -93,6 +93,7 @@
   "updateFailed": "فشل التحديث.",
   "updateNotesTitle": "الجديد في الإصدار {version}",
   "settingsBetaUpdates": "تحديثات تجريبية",
+  "settingsDiagnosticLog": "سجل التشخيص",
   "settingsPlaylistCount": "{count, plural, =0{لا شيء} other{{count}}}",
   "settingsOn": "مفعّل",
   "settingsOff": "معطّل",

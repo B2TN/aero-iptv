@@ -7,6 +7,7 @@ import 'package:iptv_domain/iptv_domain.dart';
 import '../../../app/app_state.dart';
 import '../../../app/trends.dart';
 import '../../../app/di/repository_providers.dart';
+import '../../../app/platform/diagnostic_log.dart';
 import '../../../design_system/components/aero_menu.dart';
 import '../../../design_system/components/info_sheet.dart';
 import '../../../design_system/glass/glass_panel.dart';
@@ -382,6 +383,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             },
             toggled: settings.betaUpdates,
           ),
+          if (betaBuild)
+            (
+              label: l10n.settingsDiagnosticLog,
+              value: onOff(settings.diagnosticLog),
+              action: () => updateSettings(
+                ref,
+                (current) =>
+                    current.copyWith(diagnosticLog: !current.diagnosticLog),
+              ),
+              toggled: settings.diagnosticLog,
+            ),
         ],
       ),
       (

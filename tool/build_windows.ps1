@@ -4,13 +4,17 @@
 # data. Le script produit donc une archive prête à décompresser et, si Inno Setup
 # est installé, un installeur en un seul fichier .exe.
 #
-# Usage : powershell -ExecutionPolicy Bypass -File tool\build_windows.ps1
+# Usage : powershell -ExecutionPolicy Bypass -File tool\build_windows.ps1 [-Beta]
+#
+# -Beta compile une préversion, qui propose le journal de diagnostic.
+
+param([switch] $Beta)
 
 . "$PSScriptRoot\common.ps1"
 Use-Workshop
 
 $version = Get-AppVersion
-$secrets = Get-SecretArguments
+$secrets = Get-SecretArguments -Beta:$Beta
 $packageName = "aero_iptv-$version-windows-x64"
 $packageDir = Join-Path $DistDir $packageName
 

@@ -93,6 +93,7 @@
   "updateFailed": "The update failed.",
   "updateNotesTitle": "What's new in {version}",
   "settingsBetaUpdates": "Beta updates",
+  "settingsDiagnosticLog": "Diagnostic log",
   "settingsPlaylistCount": "{count, plural, =0{None} =1{1 playlist} other{{count} playlists}}",
   "settingsOn": "On",
   "settingsOff": "Off",

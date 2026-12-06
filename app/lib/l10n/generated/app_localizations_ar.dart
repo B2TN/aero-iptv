@@ -341,6 +341,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get settingsBetaUpdates => 'تحديثات تجريبية';
 
   @override
+  String get settingsDiagnosticLog => 'سجل التشخيص';
+
+  @override
   String settingsPlaylistCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

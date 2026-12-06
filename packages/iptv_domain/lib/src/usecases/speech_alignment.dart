@@ -47,12 +47,27 @@ enum SpeechFailure {
 /// Résultat d'une écoute du son : les passages parlés, ou la raison de
 /// l'échec.
 final class SpeechListening {
-  const SpeechListening.heard(SpeechTrack this.speech) : failure = null;
+  const SpeechListening.heard(SpeechTrack this.speech, {this.details})
+    : failure = null;
 
-  const SpeechListening.failed(SpeechFailure this.failure) : speech = null;
+  const SpeechListening.failed(SpeechFailure this.failure, {this.details})
+    : speech = null;
 
   final SpeechTrack? speech;
   final SpeechFailure? failure;
+
+  /// Ce que l'écoute a relevé, étape par étape, pour le journal de
+  /// diagnostic : jamais d'adresse.
+  final String? details;
+
+  /// Le même résultat, précédé de [note].
+  SpeechListening noted(String note) {
+    final all = details == null ? note : '$note ; $details';
+    return switch (speech) {
+      final SpeechTrack speech => SpeechListening.heard(speech, details: all),
+      null => SpeechListening.failed(failure!, details: all),
+    };
+  }
 }
 
 /// Une réplique d'un fichier SubRip.

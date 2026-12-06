@@ -7,13 +7,17 @@
 # --split-per-abi est gardé : il ajoute 1000 au numéro de version de l'APK
 # 32 bits, et une mise à jour doit garder la numérotation déjà installée.
 #
-# Usage : powershell -ExecutionPolicy Bypass -File tool\build_android.ps1
+# Usage : powershell -ExecutionPolicy Bypass -File tool\build_android.ps1 [-Beta]
+#
+# -Beta compile une préversion, qui propose le journal de diagnostic.
+
+param([switch] $Beta)
 
 . "$PSScriptRoot\common.ps1"
 Use-Workshop
 
 $version = Get-AppVersion
-$secrets = Get-SecretArguments
+$secrets = Get-SecretArguments -Beta:$Beta
 $usesReleaseKey = Test-Path (Join-Path $AppDir 'android\key.properties')
 
 Push-Location $AppDir

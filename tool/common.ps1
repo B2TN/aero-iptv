@@ -68,8 +68,10 @@ function Get-AppVersion {
 # et le jeton de lecture TMDB s'il est renseigné. Seul ce jeton part dans les
 # binaires : config\secrets.json peut contenir d'autres clés, comme celle de
 # DeepL, qui ne doivent jamais être publiées avec l'application.
-function Get-SecretArguments {
+function Get-SecretArguments([switch] $Beta) {
     $arguments = @("--dart-define=AERO_VERSION=$(Get-AppVersion)")
+    # Une préversion propose le journal de diagnostic dans ses Paramètres.
+    if ($Beta) { $arguments += '--dart-define=AERO_BETA=true' }
     $token = $null
     if (Test-Path $SecretsFile) {
         $token = (Get-Content $SecretsFile -Raw | ConvertFrom-Json).TMDB_READ_TOKEN

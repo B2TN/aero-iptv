@@ -11,6 +11,7 @@ import '../../../app/app_state.dart';
 import '../../../app/daily_sync.dart';
 import '../../../app/di/infrastructure_providers.dart';
 import '../../../app/di/repository_providers.dart';
+import '../../../app/platform/diagnostic_log.dart';
 import '../../../app/platform/external_player.dart';
 import '../../../app/platform/window_fullscreen.dart';
 import '../../../design_system/components/aero_button.dart';
@@ -922,12 +923,29 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     _externalSubtitle = true;
     _subtitleDelay = Duration.zero;
     _manualDelay = false;
-    _externalCues = subripCues(subtitle);
+    final cues = _externalCues = subripCues(subtitle);
     _externalScale = rescale == null ? 1 : rescale / videoFps!;
     _trackSyncOffset = null;
     _speechReport = null;
+    _diag(
+      'sous-titre choisi « ${result.release} » (${result.source.name}, '
+      '${result.language}) : ${cues.length} répliques'
+      '${cues.isEmpty ? '' : ' de ${_logTime(cues.first.start)} à ${_logTime(cues.last.end)}'}'
+      ', cadence ${subtitleFps ?? '?'} pour une vidéo à ${videoFps ?? '?'} '
+      'images/s${rescale == null ? '' : ', remis à l’échelle ×$_externalScale'}',
+    );
     _syncWithStream(subtitle, scale: _externalScale);
   }
+
+  /// Journal de diagnostic de la synchro des sous-titres.
+  void _diag(String message) =>
+      ref.read(diagnosticLogProvider).write('synchro', message);
+
+  String _logTime(Duration value) =>
+      '${(value.inMilliseconds / 1000).toStringAsFixed(2)} s';
+
+  String _logOffset(Duration value) =>
+      '${value.isNegative ? '' : '+'}${_logTime(value)}';
 
   /// Recale le sous-titre téléchargé sur une piste de texte du flux, dont
   /// les horaires sont justes : ses répliques, relevées pendant la lecture,
@@ -944,11 +962,18 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   /// sert d'emblée.
   void _syncWithStream(String subtitle, {required double scale}) {
     _stopSync();
+    final tracks = _state.subtitleTracks;
+    _diag(
+      'pistes de sous-titres : '
+      '${tracks.isEmpty ? 'aucune' : tracks.map((track) => track.describe()).join(' | ')}',
+    );
     final reference = _session.referenceTextTrack;
     if (reference == null) {
+      _diag('aucune piste de texte du flux : synchro sur la voix');
       _syncWithSpeech();
       return;
     }
+    _diag('synchro sur la piste de référence ${reference.describe()}');
     final candidate = subripStarts(subtitle);
     // En millisecondes : un retour en arrière ne compte pas deux fois une
     // réplique déjà relevée.
@@ -972,26 +997,38 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
         _stopSync();
         return;
       }
+      final heard =
+          '${starts.length} répliques de référence en '
+          '${played.inSeconds} s de lecture ; '
+          '${sync == null ? 'trop peu pour comparer' : 'décalage ${_logOffset(sync.offset)}, confiance ${sync.confidence.toStringAsFixed(2)}'}';
       starts.clear();
       played = Duration.zero;
       if (sync != null && sync.confidence >= _syncConfidence) {
         if (!synced) {
           synced = true;
+          _diag('piste, essai $attempt : $heard → appliqué');
           if (_syncing) setState(() => _syncing = false);
           _trackSyncOffset = sync.offset;
           _applyAutoDelay(sync.offset, first: true);
         } else if ((sync.offset - _subtitleDelay).abs() >= _trackRefine) {
+          _diag('piste, vérification : $heard → corrigé');
           _trackSyncOffset = sync.offset;
           _applyAutoDelay(sync.offset, first: false);
+        } else {
+          _diag('piste, vérification : $heard → toujours calé');
         }
       } else if (!synced) {
         // Pas encore calé : nouvel essai, puis la voix. Une fois calé, un
         // passage sans accord net laisse le décalage tel quel.
         if (attempt < _syncAttempts) {
+          _diag('piste, essai $attempt : $heard → pas assez net, nouvel essai');
           attempt++;
         } else {
+          _diag('piste, essai $attempt : $heard → synchro sur la voix');
           _syncWithSpeech();
         }
+      } else {
+        _diag('piste, vérification : $heard → décalage gardé');
       }
     }
 
@@ -1014,12 +1051,17 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     _stopSync();
     final cues = _externalCues;
     if (cues == null) return;
+    _diag(
+      'synchro sur la voix : ${cues.length} répliques, '
+      'échelle ×$_externalScale',
+    );
     late final SpeechSyncSession session;
     session = SpeechSyncSession(
       listen: _engine.listenToSpeech,
       cues: cues,
       scale: _externalScale,
       onEvent: (event) => _onSpeechSync(session, event),
+      note: (message) => _diag('voix, $message'),
     );
     _speechSync = session;
     setState(() => _syncing = true);
@@ -1037,7 +1079,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
         // La mention s'efface, la vérification continue sans bruit.
         if (_syncing) setState(() => _syncing = false);
         _applyAutoDelay(offset, first: first);
-      case SpeechSyncFailed():
+      case SpeechSyncFailed(:final reason):
+        _diag(
+          'voix : échec (${reason?.name ?? 'pas assez de dialogues'}), '
+          'sous-titre laissé tel quel',
+        );
         _stopSync();
         _showSyncOutcome(
           l10n.subtitleSyncFailed,
@@ -1052,7 +1098,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   void _applyAutoDelay(Duration offset, {required bool first}) {
     final change = (offset - _subtitleDelay).abs();
     unawaited(_setDelay(offset));
-    if (first || change >= _syncNoticeGap) {
+    final shown = first || change >= _syncNoticeGap;
+    _diag(
+      'décalage appliqué ${_logOffset(offset)} '
+      '(${first ? 'premier' : 'correction de ${_logTime(change)}'}'
+      '${shown ? ', annoncé' : ''})',
+    );
+    if (shown) {
       _showSyncOutcome(context.l10n.subtitleAutoSynced(_formatDelay(offset)));
     }
   }
@@ -1145,6 +1197,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     await _engine.setSubtitleDelay(saved.delay);
     _externalSubtitle = true;
     _subtitleDelay = saved.delay;
+    _diag(
+      'sous-titre gardé rechargé avec son décalage '
+      '${_logOffset(saved.delay)}, sans nouvelle synchro',
+    );
     // Pour la synchro à l'oreille ; le décalage gardé, lui, reste tel quel.
     final fps = saved.fps;
     final videoFps = fps == null
@@ -1163,6 +1219,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     initial: _subtitleDelay,
     note: _syncNote(),
     onChanged: (delay) {
+      if (!_manualDelay) _diag('réglage à la main : synchro arrêtée');
       _manualDelay = true;
       _stopSync();
       unawaited(_setDelay(delay));
@@ -1186,6 +1243,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       currentPosition: _engine.currentPosition,
     );
     if (delay == null || !mounted) return;
+    _diag('synchro à l’oreille : ${_logOffset(delay)}, synchro arrêtée');
     _manualDelay = true;
     _stopSync();
     unawaited(_setDelay(delay));

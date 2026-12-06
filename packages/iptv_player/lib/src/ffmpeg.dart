@@ -12,6 +12,8 @@
 import 'dart:ffi';
 import 'dart:io';
 
+import 'package:ffi/ffi.dart';
+
 /// Valeurs de FFmpeg 6.0 dont Dart a besoin.
 abstract final class AV {
   static const int mediaTypeAudio = 1;
@@ -473,13 +475,50 @@ final class FFmpeg {
           .lookupFunction<
             Void Function(Pointer<Pointer<Void>>),
             void Function(Pointer<Pointer<Void>>)
-          >('swr_free', isLeaf: true);
+          >('swr_free', isLeaf: true),
+      _codecName = _optional(
+        find,
+        'avcodec_get_name',
+        (library) =>
+            library.lookupFunction<
+              Pointer<Utf8> Function(Int32),
+              Pointer<Utf8> Function(int)
+            >('avcodec_get_name', isLeaf: true),
+      ),
+      _sampleFormatName = _optional(
+        find,
+        'av_get_sample_fmt_name',
+        (library) =>
+            library.lookupFunction<
+              Pointer<Utf8> Function(Int32),
+              Pointer<Utf8> Function(int)
+            >('av_get_sample_fmt_name', isLeaf: true),
+      );
 
-  /// Charge FFmpeg, ou retourne `null` s'il manque ou n'est pas en 6.0.
+  /// Fonction qui ne sert qu'au journal : son absence n'empêche pas
+  /// d'écouter.
+  static T? _optional<T>(
+    DynamicLibrary Function(String) find,
+    String symbol,
+    T Function(DynamicLibrary library) lookup,
+  ) {
+    try {
+      final library = find(symbol);
+      return library.providesSymbol(symbol) ? lookup(library) : null;
+    } on Object {
+      return null;
+    }
+  }
+
+  /// Charge FFmpeg, ou retourne `null` s'il manque ou n'est pas en 6.0 :
+  /// [onProblem] reçoit alors la raison, pour le journal de diagnostic.
   ///
   /// [directory] désigne le dossier des DLL de Windows, ce qui sert aux tests ;
   /// sinon elles sont cherchées à côté de l'application.
-  static FFmpeg? load({String? directory}) {
+  static FFmpeg? load({
+    String? directory,
+    void Function(String problem)? onProblem,
+  }) {
     try {
       final FFmpeg ffmpeg;
       if (Platform.isAndroid) {
@@ -499,17 +538,47 @@ final class FFmpeg {
           quietLogs: true,
         );
       } else {
+        onProblem?.call('système sans FFmpeg');
         return null;
       }
-      if (!ffmpeg._expectedVersions) return null;
+      if (!ffmpeg._expectedVersions) {
+        onProblem?.call('versions inattendues : ${ffmpeg.versions}');
+        return null;
+      }
       // Celui de libmpv reste réglé par libmpv.
       if (ffmpeg.quietLogs) ffmpeg.logSetLevel(AV.logQuiet);
       return ffmpeg;
-    } on ArgumentError {
+    } on ArgumentError catch (error) {
+      onProblem?.call(
+        'bibliothèque ou fonction introuvable : ${error.message}',
+      );
       return null;
-    } on StateError {
+    } on StateError catch (error) {
+      onProblem?.call('fonction introuvable : ${error.message}');
       return null;
     }
+  }
+
+  /// Versions des bibliothèques, pour le journal.
+  String get versions {
+    String of(int version) =>
+        '${version >> 16}.${version >> 8 & 0xFF}.${version & 0xFF}';
+    return 'avutil ${of(avutilVersion())}, avcodec ${of(avcodecVersion())}, '
+        'avformat ${of(avformatVersion())}, '
+        'swresample ${of(swresampleVersion())}';
+  }
+
+  /// Nom d'un codec, ou son numéro si libmpv n'exporte pas la fonction.
+  String codecName(int id) => _name(_codecName, id) ?? 'codec $id';
+
+  /// Nom d'un format d'échantillons, ou son numéro.
+  String sampleFormatName(int format) =>
+      _name(_sampleFormatName, format) ?? 'format $format';
+
+  static String? _name(Pointer<Utf8> Function(int)? function, int value) {
+    if (function == null) return null;
+    final name = function(value);
+    return name == nullptr ? null : name.toDartString();
   }
 
   static const List<String> _windowsLibraries = [
@@ -607,4 +676,6 @@ final class FFmpeg {
   )
   resample;
   final void Function(Pointer<Pointer<Void>>) resamplerFree;
+  final Pointer<Utf8> Function(int)? _codecName;
+  final Pointer<Utf8> Function(int)? _sampleFormatName;
 }

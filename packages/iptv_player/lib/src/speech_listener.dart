@@ -45,17 +45,32 @@ Future<SpeechListening> listenToExcerpt(
     case MediaLayout.matroska:
       final prefix = matroskaPrefix(head);
       if (prefix == null) {
-        return const SpeechListening.failed(SpeechFailure.unsupported);
+        return SpeechListening.failed(
+          SpeechFailure.unsupported,
+          details:
+              'MKV : en-tête incomplet dans les ${mebibytes(head.length)} '
+              'gardés du début',
+        );
       }
       final cluster = findMatroskaCluster(bytes, from, to);
       if (cluster == null) {
-        return const SpeechListening.failed(SpeechFailure.notBuffered);
+        return SpeechListening.failed(
+          SpeechFailure.notBuffered,
+          details:
+              'MKV : aucune grappe entre ${mebibytes(from)} '
+              'et ${mebibytes(to)}',
+        );
       }
       source = _Sequence(prefix, bytes, cluster, to);
     case MediaLayout.mpegts:
       final sync = findTransportSync(bytes, from, to);
       if (sync == null) {
-        return const SpeechListening.failed(SpeechFailure.notBuffered);
+        return SpeechListening.failed(
+          SpeechFailure.notBuffered,
+          details:
+              'MPEG-TS : aucun paquet entre ${mebibytes(from)} '
+              'et ${mebibytes(to)}',
+        );
       }
       source = _Sequence(Uint8List(0), bytes, sync, to);
     case MediaLayout.mp4:
@@ -77,6 +92,9 @@ Future<SpeechListening> listenToExcerpt(
     listener.close();
   }
 }
+
+/// Taille en Mio, pour le journal.
+String mebibytes(int bytes) => '${(bytes / (1 << 20)).toStringAsFixed(1)} Mio';
 
 /// Début d'un MKV réduit à ce que le décodeur doit savoir : l'en-tête EBML,
 /// puis un segment de taille inconnue avec ses informations et ses pistes.
@@ -358,18 +376,37 @@ final class _Listener {
   int _inputSamples = 0;
   ({int format, int rate, int channels, int mask})? _input;
 
+  /// Pour le journal : pistes audio vues, paquets lus, raison de l'arrêt.
+  final List<String> _streams = [];
+  int _packets = 0;
+  int _audioPackets = 0;
+  int _refused = 0;
+  String? _stop;
+  final Stopwatch _watch = Stopwatch();
+
   int get _heardFrames => _frames.length + _frameBufferLength;
 
   Future<SpeechListening> run() async {
+    _watch.start();
     final failure = _open();
-    if (failure != null) return SpeechListening.failed(failure);
+    if (failure != null) {
+      return SpeechListening.failed(failure, details: _details());
+    }
     final audio = _chooseAudio();
     if (audio == null) {
-      return const SpeechListening.failed(SpeechFailure.undecodable);
+      _stop ??= 'aucune piste audio décodable';
+      return SpeechListening.failed(
+        SpeechFailure.undecodable,
+        details: _details(),
+      );
     }
     final stream = _format.ref.streams[audio];
     if (layout == MediaLayout.mp4 && !_seekToExcerpt(stream, audio)) {
-      return const SpeechListening.failed(SpeechFailure.notBuffered);
+      _stop = "extrait introuvable dans l'index MP4";
+      return SpeechListening.failed(
+        SpeechFailure.notBuffered,
+        details: _details(),
+      );
     }
     final timeBase = stream.ref.timeBase;
     final secondsPerTick = timeBase.den == 0
@@ -381,20 +418,35 @@ final class _Listener {
     _frame = _ffmpeg.frameAlloc();
     var decoding = true;
     while (decoding && _heardFrames < maxFrames) {
-      if (_ffmpeg.readFrame(_format, _packet) < 0) break;
-      if (_packet.ref.streamIndex == audio &&
-          _ffmpeg.sendPacket(_codec, _packet) >= 0) {
-        while (decoding && _ffmpeg.receiveFrame(_codec, _frame) >= 0) {
-          decoding = _take(_frame.ref, secondsPerTick);
+      final read = _ffmpeg.readFrame(_format, _packet);
+      if (read < 0) {
+        _stop = read == AV.endOfFile
+            ? 'fin des octets en mémoire'
+            : 'lecture du conteneur interrompue (code $read)';
+        break;
+      }
+      _packets++;
+      if (_packet.ref.streamIndex == audio) {
+        _audioPackets++;
+        if (_ffmpeg.sendPacket(_codec, _packet) >= 0) {
+          while (decoding && _ffmpeg.receiveFrame(_codec, _frame) >= 0) {
+            decoding = _take(_frame.ref, secondsPerTick);
+          }
+        } else {
+          _refused++;
         }
       }
       _ffmpeg.packetUnref(_packet);
       if (slice.elapsed >= _slice) {
         await Future<void>.delayed(Duration.zero);
-        if (cancelled()) break;
+        if (cancelled()) {
+          _stop = 'film changé';
+          break;
+        }
         slice.reset();
       }
     }
+    _stop ??= 'durée voulue atteinte';
 
     _flushFrames();
     final first = _firstSeconds;
@@ -403,12 +455,36 @@ final class _Listener {
       frames = Uint8List.sublistView(frames, 0, maxFrames);
     }
     if (first == null || frames.isEmpty) {
-      return const SpeechListening.failed(SpeechFailure.notBuffered);
+      return SpeechListening.failed(
+        SpeechFailure.notBuffered,
+        details: _details(),
+      );
     }
     final start = Duration(
       microseconds: ((first - startSeconds) * 1e6).round(),
     );
-    return SpeechListening.heard(SpeechTrack(start: start, frames: frames));
+    return SpeechListening.heard(
+      SpeechTrack(start: start, frames: frames),
+      details: _details(),
+    );
+  }
+
+  /// Ce que l'écoute a relevé, pour le journal de diagnostic.
+  String _details() {
+    final input = _input;
+    final decoded = input == null ? 0.0 : _inputSamples / input.rate;
+    return [
+      'conteneur ${layout.name}',
+      if (_streams.isNotEmpty) 'pistes audio ${_streams.join(', ')}',
+      if (input != null)
+        'son ${input.rate} Hz, ${input.channels} canaux, '
+            '${_ffmpeg.sampleFormatName(input.format)}',
+      '$_packets paquets lus dont $_audioPackets audio'
+          '${_refused == 0 ? '' : ' ($_refused refusés par le décodeur)'}',
+      'décodé ${decoded.toStringAsFixed(1)} s',
+      'arrêt : ${_stop ?? '?'}',
+      'en ${_watch.elapsedMilliseconds} ms',
+    ].join(', ');
   }
 
   /// Ouvre le fichier et son décodage, ou retourne la raison de l'échec.
@@ -432,7 +508,10 @@ final class _Listener {
     }
 
     final buffer = ffmpeg.malloc(_ioBuffer).cast<Uint8>();
-    if (buffer == nullptr) return SpeechFailure.undecodable;
+    if (buffer == nullptr) {
+      _stop = 'mémoire refusée par FFmpeg';
+      return SpeechFailure.undecodable;
+    }
     _io = ffmpeg.ioAlloc(
       buffer,
       _ioBuffer,
@@ -444,6 +523,7 @@ final class _Listener {
     );
     if (_io == nullptr) {
       ffmpeg.freep(_arena<Pointer<Void>>()..value = buffer.cast());
+      _stop = 'mémoire refusée par FFmpeg';
       return SpeechFailure.undecodable;
     }
 
@@ -456,6 +536,9 @@ final class _Listener {
     );
     final context = ffmpeg.formatAlloc();
     if (format == nullptr || context == nullptr) {
+      _stop = format == nullptr
+          ? 'format ${layout.name} absent de FFmpeg'
+          : 'mémoire refusée par FFmpeg';
       return SpeechFailure.undecodable;
     }
     context.ref.pb = _io;
@@ -467,12 +550,18 @@ final class _Listener {
     final opened = ffmpeg.openInput(holder, _text(''), format, options);
     ffmpeg.dictFree(options);
     // En cas d'échec, FFmpeg a déjà libéré le contexte.
-    if (opened < 0) return SpeechFailure.notBuffered;
+    if (opened < 0) {
+      _stop = 'ouverture du conteneur refusée (code $opened)';
+      return SpeechFailure.notBuffered;
+    }
     _format = holder.value;
     // Les pistes d'un MPEG-TS ne se déclarent qu'au fil des paquets.
-    if (layout == MediaLayout.mpegts &&
-        ffmpeg.findStreamInfo(_format, nullptr) < 0) {
-      return SpeechFailure.notBuffered;
+    if (layout == MediaLayout.mpegts) {
+      final found = ffmpeg.findStreamInfo(_format, nullptr);
+      if (found < 0) {
+        _stop = 'pistes du MPEG-TS introuvables (code $found)';
+        return SpeechFailure.notBuffered;
+      }
     }
     return null;
   }
@@ -492,20 +581,35 @@ final class _Listener {
       for (var i = 0; i < count; i++)
         if (isAudio(i) && i != streamIndex) i,
     ];
+    if (candidates.isEmpty) {
+      _stop = 'aucune piste audio parmi les $count pistes du conteneur';
+    }
     for (final index in candidates) {
       final parameters = streams[index].ref.codecpar;
+      final name = 'n°$index ${ffmpeg.codecName(parameters.ref.codecId)}';
       final decoder = ffmpeg.findDecoder(parameters.ref.codecId);
-      if (decoder == nullptr) continue;
+      if (decoder == nullptr) {
+        _streams.add('$name (décodeur absent)');
+        continue;
+      }
       final codec = ffmpeg.codecAlloc(decoder);
-      if (codec == nullptr) continue;
-      if (ffmpeg.parametersToContext(codec, parameters) >= 0 &&
-          ffmpeg.codecOpen(codec, decoder, nullptr) >= 0) {
+      if (codec == nullptr) {
+        _streams.add('$name (mémoire refusée)');
+        continue;
+      }
+      final copied = ffmpeg.parametersToContext(codec, parameters);
+      final opened = copied < 0
+          ? copied
+          : ffmpeg.codecOpen(codec, decoder, nullptr);
+      if (opened >= 0) {
+        _streams.add('$name (écoutée)');
         _codec = codec;
         for (var i = 0; i < count; i++) {
           if (i != index) streams[i].ref.discard = AV.discardAll;
         }
         return index;
       }
+      _streams.add('$name (décodeur refusé, code $opened)');
       ffmpeg.codecFree(_arena<Pointer<Void>>()..value = codec);
     }
     return null;
@@ -545,6 +649,9 @@ final class _Listener {
         channels > 64 ||
         frame.format < 0 ||
         frame.format > 11) {
+      _stop =
+          'bloc de son invalide ($samples échantillons, $rate Hz, '
+          '$channels canaux, format ${frame.format})';
       return false;
     }
     final stamp = frame.bestEffortTimestamp != AV.noTimestamp
@@ -557,6 +664,7 @@ final class _Listener {
       _firstSeconds = seconds;
     } else if (seconds != null &&
         (seconds - (first + _inputSamples / rate)).abs() > _gapTolerance) {
+      _stop = 'trou dans le son à ${seconds.toStringAsFixed(2)} s';
       return false;
     }
 
@@ -567,9 +675,13 @@ final class _Listener {
       mask: layout.order == AV.channelOrderNative ? layout.mask : 0,
     );
     if (_input == null) {
-      if (!_openResampler(frame)) return false;
       _input = input;
+      if (!_openResampler(frame)) {
+        _stop = 'rééchantillonneur refusé';
+        return false;
+      }
     } else if (_input != input) {
+      _stop = "format du son changé en cours d'extrait";
       return false;
     }
 
@@ -586,7 +698,10 @@ final class _Listener {
       frame.extendedData,
       samples,
     );
-    if (produced < 0) return false;
+    if (produced < 0) {
+      _stop = 'rééchantillonnage en erreur (code $produced)';
+      return false;
+    }
     _inputSamples += samples;
     _detect(_output.asTypedList(produced));
     return true;

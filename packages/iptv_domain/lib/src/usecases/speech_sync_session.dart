@@ -94,17 +94,22 @@ final class SpeechSyncSession {
     required void Function(SpeechSyncEvent event) onEvent,
     double scale = 1,
     Stopwatch Function() clock = Stopwatch.new,
+    void Function(String message)? note,
   }) : _listen = listen,
        _cues = cues,
        _scale = scale,
        _onEvent = onEvent,
-       _clock = clock;
+       _clock = clock,
+       _note = note;
 
   final Future<SpeechListening> Function() _listen;
   final List<SubtitleCue> _cues;
   final double _scale;
   final void Function(SpeechSyncEvent event) _onEvent;
   final Stopwatch Function() _clock;
+
+  /// Journal de diagnostic : une ligne par écoute.
+  final void Function(String message)? _note;
 
   Duration _played = Duration.zero;
   Duration _next = _firstListen;
@@ -191,87 +196,100 @@ final class SpeechSyncSession {
   Future<void> _listenOnce() async {
     final clock = _clock()..start();
     final listening = await _listen();
-    final sync = switch (listening.speech) {
-      final SpeechTrack speech => alignToSpeech(
-        speech: speech,
-        cues: _cues,
-        scale: _scale,
-      ),
-      null => null,
-    };
+    final heard = clock.elapsed;
+    final speech = listening.speech;
+    final sync = speech == null
+        ? null
+        : alignToSpeech(speech: speech, cues: _cues, scale: _scale);
     _computing += clock.elapsed;
     _listens++;
     if (_stopped) return;
     _failure = listening.failure;
-    _lacksSpeech = listening.speech != null && sync == null;
+    _lacksSpeech = speech != null && sync == null;
 
     final failure = listening.failure;
+    final String decision;
     if (failure == SpeechFailure.unsupported ||
         failure == SpeechFailure.noDecoder) {
       // Rien à espérer d'une nouvelle écoute.
       if (_applied == null) _fail(failure);
       _stopped = true;
-      return;
-    }
-    if (_applied == null) {
-      _decideFirst(sync);
+      decision = "abandon : rien à espérer d'une autre écoute";
+    } else if (_applied == null) {
+      decision = _decideFirst(sync);
     } else {
-      _check(sync);
+      decision = _check(sync);
     }
+    _note?.call(
+      [
+        'écoute $_listens à ${_seconds(_position ?? Duration.zero)} '
+            "(${_seconds(heard)} d'écoute, "
+            "${_seconds(clock.elapsed - heard)} d'alignement)",
+        if (failure != null) 'échec ${failure.name}',
+        ?listening.details,
+        if (speech != null) _describeSpeech(speech),
+        if (speech != null) _describeSync(sync),
+        '→ $decision',
+      ].join(' ; '),
+    );
   }
 
-  void _decideFirst(SpeechSync? sync) {
+  String _decideFirst(SpeechSync? sync) {
     final previous = _previous;
     _previous = sync;
+    final sure = sync != null && isSureSpeechSync(sync);
     final chosen = sync == null
         ? null
-        : isSureSpeechSync(sync)
+        : sure
         ? sync
         : previous != null && speechSyncsAgree(previous, sync)
         ? (sync.strength >= previous.strength ? sync : previous)
         : null;
     if (chosen != null) {
       _apply(chosen.offset, first: true);
-      return;
+      return sure
+          ? 'appliqué : ${_signed(chosen.offset)}'
+          : "appliqué, deux extraits d'accord : ${_signed(chosen.offset)}";
     }
     if (++_misses >= _attempts) {
       _fail(_failure);
       _stopped = true;
-      return;
+      return 'échec après $_misses écoutes sans résultat net';
     }
     _next = _played + _retry;
+    return 'pas assez net, nouvelle écoute dans ${_retry.inSeconds} s '
+        '($_misses/$_attempts)';
   }
 
   /// Vérifie un sous-titre déjà calé : un extrait net affine le décalage, un
   /// grand écart attend la confirmation de l'extrait suivant.
-  void _check(SpeechSync? sync) {
+  String _check(SpeechSync? sync) {
     final applied = _applied!;
     final previous = _previous;
     if (sync == null) {
       // Sans voix à comparer, un écart en attente est oublié.
       _previous = null;
       _scheduleCheck();
-      return;
+      return 'vérification sans voix nette : décalage gardé';
     }
     final gap = (sync.offset - applied).abs();
     if (gap <= _unchanged) {
       _previous = null;
       _scheduleCheck();
-      return;
+      return 'toujours calé';
     }
     if (gap <= _refine && isSureSpeechSync(sync)) {
       _apply(sync.offset, first: false);
-      return;
+      return 'affiné : ${_signed(sync.offset)}';
     }
     _previous = sync;
     if (previous != null && speechSyncsAgree(previous, sync)) {
-      _apply(
-        (sync.strength >= previous.strength ? sync : previous).offset,
-        first: false,
-      );
-      return;
+      final chosen = sync.strength >= previous.strength ? sync : previous;
+      _apply(chosen.offset, first: false);
+      return "corrigé, deux extraits d'accord : ${_signed(chosen.offset)}";
     }
     _next = _played + _retry;
+    return 'écart de ${_seconds(gap)} à confirmer';
   }
 
   void _apply(Duration offset, {required bool first}) {
@@ -284,3 +302,39 @@ final class SpeechSyncSession {
 
   void _fail(SpeechFailure? reason) => _onEvent(SpeechSyncFailed(reason));
 }
+
+/// Durée en secondes, au centième, pour le journal.
+String _seconds(Duration value) =>
+    '${(value.inMilliseconds / 1000).toStringAsFixed(2)} s';
+
+String _signed(Duration value) =>
+    '${value.isNegative ? '' : '+'}${_seconds(value)}';
+
+/// Ce que le détecteur a entendu dans un extrait.
+String _describeSpeech(SpeechTrack speech) {
+  final frames = speech.frames;
+  var voiced = 0;
+  var unknown = 0;
+  var passages = 0;
+  for (var i = 0; i < frames.length; i++) {
+    switch (frames[i]) {
+      case speechVoice:
+        voiced++;
+        if (i == 0 || frames[i - 1] != speechVoice) passages++;
+      case speechUnknown:
+        unknown++;
+    }
+  }
+  final share = frames.isEmpty ? 0 : 100 * voiced ~/ frames.length;
+  return 'entendu ${_seconds(speech.heard)} depuis ${_seconds(speech.start)}, '
+      'voix $share % en $passages passages'
+      '${unknown == 0 ? '' : ', $unknown cases illisibles'}';
+}
+
+String _describeSync(SpeechSync? sync) => sync == null
+    ? 'alignement impossible (extrait trop court, trop peu de répliques, '
+          'ou voix absente ou continue)'
+    : 'alignement ${_signed(sync.offset)}, '
+          'force ${sync.strength.toStringAsFixed(1)}, '
+          'netteté ${sync.prominence.toStringAsFixed(2)}'
+          '${isSureSpeechSync(sync) ? ' (sûr)' : ''}';

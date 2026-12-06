@@ -93,6 +93,7 @@
   "updateFailed": "Die Aktualisierung ist fehlgeschlagen.",
   "updateNotesTitle": "Neu in Version {version}",
   "settingsBetaUpdates": "Beta-Updates",
+  "settingsDiagnosticLog": "Diagnoseprotokoll",
   "settingsPlaylistCount": "{count, plural, =0{Keine} =1{1 Playlist} other{{count} Playlists}}",
   "settingsOn": "An",
   "settingsOff": "Aus",

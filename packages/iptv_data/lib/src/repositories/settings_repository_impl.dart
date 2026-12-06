@@ -12,6 +12,7 @@ const String _activeSourceKey = 'active_source_id';
 const String _catalogRulesKey = 'catalog_rules';
 const String _dailySyncKey = 'daily_sync';
 const String _betaUpdatesKey = 'beta_updates';
+const String _diagnosticLogKey = 'diagnostic_log';
 const String _dismissedUpdateKey = 'dismissed_update';
 const String _trendCountryKey = 'trend_country';
 const String _detectedCountryKey = 'detected_country';
@@ -47,6 +48,7 @@ final class SettingsRepositoryImpl implements SettingsRepository {
       _row(_catalogRulesKey, '${settings.catalogRules}'),
       _row(_dailySyncKey, '${settings.dailySync}'),
       _row(_betaUpdatesKey, '${settings.betaUpdates}'),
+      _row(_diagnosticLogKey, '${settings.diagnosticLog}'),
       if (settings.dismissedUpdate case final tag?)
         _row(_dismissedUpdateKey, tag),
       ..._subtitleRows(settings.subtitleStyle),
@@ -98,6 +100,10 @@ final class SettingsRepositoryImpl implements SettingsRepository {
       subtitleStyle: _readSubtitleStyle(values),
       dailySync: _readBool(values[_dailySyncKey], defaults.dailySync),
       betaUpdates: _readBool(values[_betaUpdatesKey], defaults.betaUpdates),
+      diagnosticLog: _readBool(
+        values[_diagnosticLogKey],
+        defaults.diagnosticLog,
+      ),
       dismissedUpdate: values[_dismissedUpdateKey],
       trendCountry: _readCountry(values[_trendCountryKey]),
       detectedCountry: _readCountry(values[_detectedCountryKey]),

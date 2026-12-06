@@ -662,6 +662,12 @@ abstract class AppLocalizations {
   /// **'Mises à jour bêta'**
   String get settingsBetaUpdates;
 
+  /// No description provided for @settingsDiagnosticLog.
+  ///
+  /// In fr, this message translates to:
+  /// **'Journal de diagnostic'**
+  String get settingsDiagnosticLog;
+
   /// No description provided for @settingsPlaylistCount.
   ///
   /// In fr, this message translates to:

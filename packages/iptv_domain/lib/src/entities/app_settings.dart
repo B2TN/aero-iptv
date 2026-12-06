@@ -14,6 +14,7 @@ final class AppSettings {
     this.subtitleStyle = const SubtitleStyle(),
     this.dailySync = true,
     this.betaUpdates = false,
+    this.diagnosticLog = false,
     this.dismissedUpdate,
     this.trendCountry,
     this.detectedCountry,
@@ -56,6 +57,10 @@ final class AppSettings {
   /// versions officielles.
   final bool betaUpdates;
 
+  /// Journal détaillé de la synchro des sous-titres, sans adresse ni
+  /// identifiant. Proposé dans les préversions seulement.
+  final bool diagnosticLog;
+
   /// Étiquette de la release dont l'utilisateur a fermé le bandeau : il ne
   /// revient que pour une version plus récente.
   final String? dismissedUpdate;
@@ -85,6 +90,7 @@ final class AppSettings {
     SubtitleStyle? subtitleStyle,
     bool? dailySync,
     bool? betaUpdates,
+    bool? diagnosticLog,
     String? dismissedUpdate,
     String? Function()? trendCountry,
     String? Function()? detectedCountry,
@@ -101,6 +107,7 @@ final class AppSettings {
     subtitleStyle: subtitleStyle ?? this.subtitleStyle,
     dailySync: dailySync ?? this.dailySync,
     betaUpdates: betaUpdates ?? this.betaUpdates,
+    diagnosticLog: diagnosticLog ?? this.diagnosticLog,
     dismissedUpdate: dismissedUpdate ?? this.dismissedUpdate,
     trendCountry: trendCountry == null ? this.trendCountry : trendCountry(),
     detectedCountry: detectedCountry == null

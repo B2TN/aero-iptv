@@ -14,6 +14,7 @@ import 'app/aero_iptv_app.dart';
 import 'app/di/infrastructure_providers.dart';
 import 'app/platform/api_key_store.dart';
 import 'app/platform/device_profile.dart';
+import 'app/platform/diagnostic_log.dart';
 import 'app/platform/platform_credential_store.dart';
 import 'design_system/components/poster_image.dart';
 
@@ -57,6 +58,11 @@ Future<Widget> bootstrap({
         SavedSubtitles(Directory(p.join(directory.path, 'subtitles'))),
       ),
       deviceProfileProvider.overrideWithValue(profile),
+      // Sur Android, le journal part dans celui du système.
+      if (!Platform.isAndroid)
+        diagnosticLogFileProvider.overrideWithValue(
+          File(p.join(directory.path, 'logs', 'diagnostic.log')),
+        ),
       credentialStoreProvider.overrideWithValue(
         createCredentialStore(Directory(p.join(directory.path, 'vault'))),
       ),

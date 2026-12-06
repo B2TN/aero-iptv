@@ -313,7 +313,10 @@ final class MediaKitEngine implements PlaybackEngine {
   Future<SpeechListening> listenToSpeech() async {
     final relay = _relay;
     if (_disposed || relay == null || !_relayed) {
-      return const SpeechListening.failed(SpeechFailure.unsupported);
+      return const SpeechListening.failed(
+        SpeechFailure.unsupported,
+        details: 'flux ouvert sans le relais',
+      );
     }
     final native = player.platform! as mk.NativePlayer;
     final double start;
@@ -327,9 +330,19 @@ final class MediaKitEngine implements PlaybackEngine {
         await native.getProperty('current-tracks/audio/ff-index'),
       );
     } on Object {
-      return const SpeechListening.failed(SpeechFailure.unsupported);
+      return const SpeechListening.failed(
+        SpeechFailure.unsupported,
+        details: 'propriétés du lecteur illisibles',
+      );
     }
-    return relay.listen(streamIndex: index, startSeconds: start);
+    final listening = await relay.listen(
+      streamIndex: index,
+      startSeconds: start,
+    );
+    return listening.noted(
+      'origine ${start.toStringAsFixed(3)} s, piste audio jouée '
+      '${index == null ? 'inconnue' : 'n°$index'}',
+    );
   }
 
   @override

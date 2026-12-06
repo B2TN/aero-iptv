@@ -53,12 +53,16 @@ final class _Harness {
       },
       cues: _cues,
       onEvent: events.add,
+      note: notes.add,
     );
   }
 
   final List<SpeechListening> _answers;
   late final SpeechSyncSession session;
   final List<SpeechSyncEvent> events = [];
+
+  /// Lignes du journal de diagnostic.
+  final List<String> notes = [];
 
   /// Secondes de lecture au moment de chaque écoute.
   final List<int> calls = [];
@@ -243,6 +247,32 @@ void main() {
 
     expect(harness.calls, [4, 31]);
   });
+
+  test(
+    'le journal note chaque écoute, ce qu elle a entendu et la décision',
+    () async {
+      final harness = _Harness([
+        SpeechListening.heard(_music(), details: 'conteneur mp4'),
+        const SpeechListening.failed(
+          SpeechFailure.notBuffered,
+          details: 'fenêtre trop courte',
+        ),
+        _heard(_voice(const Duration(milliseconds: 2300))),
+      ]);
+      await harness.play(50);
+
+      expect(harness.notes, hasLength(3));
+      expect(harness.notes[0], contains('écoute 1'));
+      expect(harness.notes[0], contains('conteneur mp4'));
+      expect(harness.notes[0], contains('voix 0 %'));
+      expect(harness.notes[0], contains('alignement impossible'));
+      expect(harness.notes[0], contains('nouvelle écoute dans 20 s (1/8)'));
+      expect(harness.notes[1], contains('échec notBuffered'));
+      expect(harness.notes[1], contains('fenêtre trop courte'));
+      expect(harness.notes[2], contains('(sûr)'));
+      expect(harness.notes[2], contains('→ appliqué : +2.'));
+    },
+  );
 
   test('arrêtée, elle n écoute plus et n annonce plus rien', () async {
     final harness = _Harness([_heard(_voice(const Duration(seconds: 1)))]);

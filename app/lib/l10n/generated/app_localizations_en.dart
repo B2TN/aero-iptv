@@ -339,6 +339,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsBetaUpdates => 'Beta updates';
 
   @override
+  String get settingsDiagnosticLog => 'Diagnostic log';
+
+  @override
   String settingsPlaylistCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

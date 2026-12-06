@@ -93,6 +93,7 @@
   "updateFailed": "La actualización ha fallado.",
   "updateNotesTitle": "Novedades de la versión {version}",
   "settingsBetaUpdates": "Actualizaciones beta",
+  "settingsDiagnosticLog": "Registro de diagnóstico",
   "settingsPlaylistCount": "{count, plural, =0{Ninguna} =1{1 lista} other{{count} listas}}",
   "settingsOn": "Activado",
   "settingsOff": "Desactivado",

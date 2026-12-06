@@ -275,6 +275,9 @@ final class _Relay {
   /// Chargé à la première écoute ; faux s'il manque.
   FFmpeg? _ffmpeg;
   bool _ffmpegMissing = false;
+
+  /// Versions de FFmpeg, ou la raison de son absence, pour le journal.
+  String? _ffmpegNote;
   Uri? _target;
   Map<String, String> _headers = const {};
   bool _live = false;
@@ -495,14 +498,29 @@ final class _Relay {
     final ends = _ends;
     final layout = ends?.layout;
     if (_live || window == null || ends == null || layout == null) {
-      return const SpeechListening.failed(SpeechFailure.unsupported);
+      return SpeechListening.failed(
+        SpeechFailure.unsupported,
+        details: _live
+            ? 'direct'
+            : window == null || ends == null
+            ? 'aucun film relayé'
+            : 'conteneur non reconnu au début du fichier',
+      );
     }
-    final ffmpeg = _ffmpeg ??= _ffmpegMissing
-        ? null
-        : FFmpeg.load(directory: _ffmpegDirectory);
+    var ffmpeg = _ffmpeg;
+    if (ffmpeg == null && !_ffmpegMissing) {
+      ffmpeg = _ffmpeg = FFmpeg.load(
+        directory: _ffmpegDirectory,
+        onProblem: (problem) => _ffmpegNote = 'FFmpeg absent : $problem',
+      );
+      if (ffmpeg != null) _ffmpegNote = 'FFmpeg ${ffmpeg.versions}';
+    }
     if (ffmpeg == null) {
       _ffmpegMissing = true;
-      return const SpeechListening.failed(SpeechFailure.noDecoder);
+      return SpeechListening.failed(
+        SpeechFailure.noDecoder,
+        details: _ffmpegNote,
+      );
     }
     final capacity = window.capacity;
     final from = max<int>(
@@ -510,13 +528,23 @@ final class _Relay {
       window.reader - capacity ~/ _aheadShare,
     );
     final to = window.end;
+    final place =
+        'fenêtre ${mebibytes(window.start)}–${mebibytes(window.end)} '
+        'lue jusqu’à ${mebibytes(window.reader)} sur ${mebibytes(window.size)}, '
+        'extrait ${mebibytes(max(0, to - from))}';
+    // Les versions de FFmpeg, une seule fois.
+    final note = _ffmpegNote == null ? place : '$_ffmpegNote ; $place';
+    _ffmpegNote = null;
     if (_listening || to - from < _listenMinimum) {
-      return const SpeechListening.failed(SpeechFailure.notBuffered);
+      return SpeechListening.failed(
+        SpeechFailure.notBuffered,
+        details: _listening ? '$note ; écoute déjà en cours' : note,
+      );
     }
     final film = _film;
     _listening = true;
     try {
-      return await listenToExcerpt(
+      final listening = await listenToExcerpt(
         ffmpeg,
         layout: layout,
         head: ends.head,
@@ -528,8 +556,12 @@ final class _Relay {
         maxHeard: request.maxHeard,
         cancelled: () => film != _film,
       );
-    } on Object {
-      return const SpeechListening.failed(SpeechFailure.undecodable);
+      return listening.noted(note);
+    } on Object catch (error) {
+      return SpeechListening.failed(
+        SpeechFailure.undecodable,
+        details: '$note ; erreur ${error.runtimeType}',
+      );
     } finally {
       _listening = false;
     }
