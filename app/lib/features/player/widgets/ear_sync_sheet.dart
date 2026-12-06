@@ -146,8 +146,7 @@ class _EarSyncPanelState extends State<EarSyncPanel> {
       return KeyEventResult.ignored;
     }
     final key = event.logicalKey;
-    // En arabe, la ligne se lit de droite à gauche, mais les répliques
-    // suivent le temps : → reste la suivante.
+    // Même en arabe, → mène à la réplique suivante, comme la flèche dessinée.
     if (key == LogicalKeyboardKey.arrowLeft) {
       _move(-1);
       return KeyEventResult.handled;
@@ -190,7 +189,10 @@ class _EarSyncPanelState extends State<EarSyncPanel> {
                   const SizedBox(height: 18),
                   _Neighbour(text: textAt(index - 1)),
                   const SizedBox(height: 10),
+                  // ← à gauche et → à droite, comme les touches, même en
+                  // arabe.
                   Row(
+                    textDirection: TextDirection.ltr,
                     children: [
                       _Arrow(
                         icon: Icons.chevron_left_rounded,
@@ -246,15 +248,13 @@ class _Neighbour extends StatelessWidget {
   final String? text;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    height: 20,
-    child: Text(
-      text ?? '',
-      style: AeroText.body.copyWith(color: AeroColors.mist),
-      textAlign: TextAlign.center,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-    ),
+  // Une ligne vide garde sa hauteur : la réplique du milieu ne bouge pas.
+  Widget build(BuildContext context) => Text(
+    text ?? ' ',
+    style: AeroText.body.copyWith(color: AeroColors.mist),
+    textAlign: TextAlign.center,
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
   );
 }
 
@@ -277,6 +277,7 @@ class _Arrow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: Icon(
         icon,
+        textDirection: TextDirection.ltr,
         size: 36,
         color: enabled
             ? AeroColors.aqua

@@ -1299,7 +1299,7 @@ void main() {
 
     expect(engine.delays.last, const Duration(milliseconds: 2400));
     expect(
-      find.text('Sous-titres recalés automatiquement (+2,4 s)'),
+      find.text('Sous-titres recalés automatiquement (+2,4 s)'),
       findsOneWidget,
     );
     expect(find.text('Synchronisation des sous-titres…'), findsNothing);
@@ -1500,7 +1500,7 @@ void main() {
       expect(engine.listenCalls, 1);
       expect(engine.delays.last, const Duration(milliseconds: 2400));
       expect(
-        find.text('Sous-titres recalés automatiquement (+2,4 s)'),
+        find.text('Sous-titres recalés automatiquement (+2,4 s)'),
         findsOneWidget,
       );
       expect(find.text('Synchronisation des sous-titres…'), findsNothing);
@@ -1508,7 +1508,7 @@ void main() {
       // Le bilan accompagne le réglage du décalage.
       await openSubtitleMenu(tester, 'Décalage des sous-titres');
       expect(
-        find.textContaining('+2,4 s, sur la voix (1 extrait écouté'),
+        find.textContaining('+2,4 s, sur la voix (1 extrait écouté'),
         findsOneWidget,
       );
       await _leave(tester);
@@ -1615,7 +1615,7 @@ void main() {
 
         expect(find.byKey(const ValueKey('earLine')), findsNothing);
         expect(engine.delays.last, const Duration(milliseconds: 2400));
-        expect(find.text('Sous-titres décalés de +2,4 s'), findsOneWidget);
+        expect(find.text('Sous-titres décalés de +2,4 s'), findsOneWidget);
         // Un réglage à la main : la synchro automatique s'arrête.
         expect(find.text('Synchronisation des sous-titres…'), findsNothing);
         await _leave(tester);

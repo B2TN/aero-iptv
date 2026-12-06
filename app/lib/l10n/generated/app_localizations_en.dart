@@ -615,7 +615,7 @@ class AppLocalizationsEn extends AppLocalizations {
     String excerpts,
     String seconds,
   ) {
-    return 'Last automatic sync: $offset, on the voices ($excerpts, $seconds s of computing).';
+    return 'Last automatic sync: $offset, on the voices ($excerpts, $seconds s of computing).';
   }
 
   @override
@@ -624,7 +624,7 @@ class AppLocalizationsEn extends AppLocalizations {
     String excerpts,
     String seconds,
   ) {
-    return 'Voice sync failed: $reason ($excerpts, $seconds s of computing).';
+    return 'Voice sync failed: $reason ($excerpts, $seconds s of computing).';
   }
 
   @override

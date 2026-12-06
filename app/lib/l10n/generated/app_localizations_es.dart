@@ -619,7 +619,7 @@ class AppLocalizationsEs extends AppLocalizations {
     String excerpts,
     String seconds,
   ) {
-    return 'Última sincronización automática: $offset, con las voces ($excerpts, $seconds s de cálculo).';
+    return 'Última sincronización automática: $offset, con las voces ($excerpts, $seconds s de cálculo).';
   }
 
   @override
@@ -628,7 +628,7 @@ class AppLocalizationsEs extends AppLocalizations {
     String excerpts,
     String seconds,
   ) {
-    return 'No se pudo sincronizar con las voces: $reason ($excerpts, $seconds s de cálculo).';
+    return 'No se pudo sincronizar con las voces: $reason ($excerpts, $seconds s de cálculo).';
   }
 
   @override

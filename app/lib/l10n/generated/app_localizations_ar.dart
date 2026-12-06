@@ -614,7 +614,7 @@ class AppLocalizationsAr extends AppLocalizations {
     String excerpts,
     String seconds,
   ) {
-    return 'آخر مزامنة تلقائية: $offset، على الأصوات ($excerpts، $seconds ث من الحساب).';
+    return 'آخر مزامنة تلقائية: $offset، على الأصوات ($excerpts، $seconds ث من الحساب).';
   }
 
   @override
@@ -623,7 +623,7 @@ class AppLocalizationsAr extends AppLocalizations {
     String excerpts,
     String seconds,
   ) {
-    return 'تعذرت المزامنة على الأصوات: $reason ($excerpts، $seconds ث من الحساب).';
+    return 'تعذرت المزامنة على الأصوات: $reason ($excerpts، $seconds ث من الحساب).';
   }
 
   @override

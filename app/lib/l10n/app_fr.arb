@@ -280,11 +280,11 @@
   "@subtitleSyncReportTrack": {
     "placeholders": {"offset": {"type": "String"}}
   },
-  "subtitleSyncReportVoice": "Dernier recalage automatique : {offset}, sur la voix ({excerpts}, {seconds} s de calcul).",
+  "subtitleSyncReportVoice": "Dernier recalage automatique : {offset}, sur la voix ({excerpts}, {seconds} s de calcul).",
   "@subtitleSyncReportVoice": {
     "placeholders": {"offset": {"type": "String"}, "excerpts": {"type": "String"}, "seconds": {"type": "String"}}
   },
-  "subtitleSyncReportFailed": "Recalage sur la voix impossible : {reason} ({excerpts}, {seconds} s de calcul).",
+  "subtitleSyncReportFailed": "Recalage sur la voix impossible : {reason} ({excerpts}, {seconds} s de calcul).",
   "@subtitleSyncReportFailed": {
     "placeholders": {"reason": {"type": "String"}, "excerpts": {"type": "String"}, "seconds": {"type": "String"}}
   },

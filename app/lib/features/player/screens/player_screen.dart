@@ -1052,9 +1052,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
         .saveDelay(widget.target.item.contentKey, delay);
   }
 
+  /// Espace insécable : « 2,4 s » ne se coupe pas en fin de ligne.
   String _formatDelay(Duration delay) =>
       '${delay > Duration.zero ? '+' : ''}'
-      '${_decimal(delay.inMilliseconds / 1000)} s';
+      '${_decimal(delay.inMilliseconds / 1000)} s';
 
   /// Un chiffre après la virgule, décimale à l'anglaise en anglais seulement.
   String _decimal(double value) {

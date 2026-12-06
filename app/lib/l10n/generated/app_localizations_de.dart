@@ -617,7 +617,7 @@ class AppLocalizationsDe extends AppLocalizations {
     String excerpts,
     String seconds,
   ) {
-    return 'Letzte automatische Anpassung: $offset, anhand der Stimmen ($excerpts, $seconds s Rechenzeit).';
+    return 'Letzte automatische Anpassung: $offset, anhand der Stimmen ($excerpts, $seconds s Rechenzeit).';
   }
 
   @override
@@ -626,7 +626,7 @@ class AppLocalizationsDe extends AppLocalizations {
     String excerpts,
     String seconds,
   ) {
-    return 'Anpassung anhand der Stimmen nicht möglich: $reason ($excerpts, $seconds s Rechenzeit).';
+    return 'Anpassung anhand der Stimmen nicht möglich: $reason ($excerpts, $seconds s Rechenzeit).';
   }
 
   @override

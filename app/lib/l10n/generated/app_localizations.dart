@@ -1109,7 +1109,7 @@ abstract class AppLocalizations {
   /// No description provided for @subtitleSyncReportVoice.
   ///
   /// In fr, this message translates to:
-  /// **'Dernier recalage automatique : {offset}, sur la voix ({excerpts}, {seconds} s de calcul).'**
+  /// **'Dernier recalage automatique : {offset}, sur la voix ({excerpts}, {seconds} s de calcul).'**
   String subtitleSyncReportVoice(
     String offset,
     String excerpts,
@@ -1119,7 +1119,7 @@ abstract class AppLocalizations {
   /// No description provided for @subtitleSyncReportFailed.
   ///
   /// In fr, this message translates to:
-  /// **'Recalage sur la voix impossible : {reason} ({excerpts}, {seconds} s de calcul).'**
+  /// **'Recalage sur la voix impossible : {reason} ({excerpts}, {seconds} s de calcul).'**
   String subtitleSyncReportFailed(
     String reason,
     String excerpts,

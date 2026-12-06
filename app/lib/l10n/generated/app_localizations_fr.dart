@@ -617,7 +617,7 @@ class AppLocalizationsFr extends AppLocalizations {
     String excerpts,
     String seconds,
   ) {
-    return 'Dernier recalage automatique : $offset, sur la voix ($excerpts, $seconds s de calcul).';
+    return 'Dernier recalage automatique : $offset, sur la voix ($excerpts, $seconds s de calcul).';
   }
 
   @override
@@ -626,7 +626,7 @@ class AppLocalizationsFr extends AppLocalizations {
     String excerpts,
     String seconds,
   ) {
-    return 'Recalage sur la voix impossible : $reason ($excerpts, $seconds s de calcul).';
+    return 'Recalage sur la voix impossible : $reason ($excerpts, $seconds s de calcul).';
   }
 
   @override
