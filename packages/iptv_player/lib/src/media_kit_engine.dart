@@ -71,6 +71,11 @@ final class MediaKitEngine implements PlaybackEngine {
   Map<String, mk.AudioTrack> _audioById = const {};
   Map<String, mk.SubtitleTrack> _subtitleById = const {};
   final Set<String> _unreadableAudio = {};
+
+  /// Pistes de sous-titres ajoutées depuis un fichier : media_kit ne les
+  /// distingue pas de celles du flux.
+  final Set<String> _externalSubtitles = {};
+  Iterable<mk.SubtitleTrack> _subtitleTracks = const [];
   bool _buffering = false;
   bool _disposed = false;
 
@@ -105,6 +110,8 @@ final class MediaKitEngine implements PlaybackEngine {
     _audioById = const {};
     _subtitleById = const {};
     _unreadableAudio.clear();
+    _externalSubtitles.clear();
+    _subtitleTracks = const [];
     _emit(const PlaybackState(status: PlaybackStatus.opening));
 
     final native = player.platform! as mk.NativePlayer;
@@ -209,6 +216,34 @@ final class MediaKitEngine implements PlaybackEngine {
     if (_disposed) return;
     await player.setSubtitleTrack(
       mk.SubtitleTrack.uri(Uri.file(path).toString()),
+    );
+    await _markExternalSubtitles();
+  }
+
+  /// Relève dans mpv les pistes de sous-titres venues d'un fichier.
+  Future<void> _markExternalSubtitles() async {
+    if (_disposed) return;
+    final native = player.platform! as mk.NativePlayer;
+    try {
+      final count =
+          int.tryParse(await native.getProperty('track-list/count')) ?? 0;
+      for (var index = 0; index < count; index++) {
+        final at = 'track-list/$index';
+        if (await native.getProperty('$at/type') != 'sub') continue;
+        if (await native.getProperty('$at/external') != 'yes') continue;
+        _externalSubtitles.add(await native.getProperty('$at/id'));
+      }
+    } on Object {
+      // Le lecteur a pu être libéré entre deux lectures de propriété.
+      return;
+    }
+    _emit(
+      _state.copyWith(
+        subtitleTracks: TrackMapper.subtitle(
+          _subtitleTracks,
+          external: _externalSubtitles,
+        ),
+      ),
     );
   }
 
@@ -381,11 +416,15 @@ final class MediaKitEngine implements PlaybackEngine {
     final hasMedia =
         audio.isNotEmpty ||
         tracks.video.any((track) => track.id != 'auto' && track.id != 'no');
+    _subtitleTracks = tracks.subtitle;
     _emit(
       _state.copyWith(
         tracksReady: hasMedia,
         audioTracks: audio,
-        subtitleTracks: TrackMapper.subtitle(tracks.subtitle),
+        subtitleTracks: TrackMapper.subtitle(
+          tracks.subtitle,
+          external: _externalSubtitles,
+        ),
       ),
     );
   }

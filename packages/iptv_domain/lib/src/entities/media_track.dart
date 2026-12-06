@@ -10,6 +10,7 @@ final class MediaTrack {
     this.language,
     this.codec,
     this.channelCount,
+    this.external = false,
   });
 
   final String id;
@@ -22,4 +23,17 @@ final class MediaTrack {
 
   /// Nombre de canaux d'une piste audio, s'il est connu.
   final int? channelCount;
+
+  /// Piste ajoutée depuis un fichier, comme un sous-titre téléchargé : elle
+  /// ne vient pas du flux.
+  final bool external;
+
+  /// Résumé pour le journal de diagnostic.
+  String describe() => [
+    'n°$id',
+    ?codec,
+    if (language case final language?) 'langue $language',
+    if (title case final title?) '« $title »',
+    if (external) 'fichier ajouté',
+  ].join(' ');
 }

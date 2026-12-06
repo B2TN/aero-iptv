@@ -17,7 +17,11 @@ abstract final class TrackMapper {
   ];
 
   /// Pistes de sous-titres réelles, sans les entrées techniques `auto` et `no`.
-  static List<MediaTrack> subtitle(Iterable<mk.SubtitleTrack> tracks) => [
+  /// Celles d'[external] viennent d'un fichier, pas du flux.
+  static List<MediaTrack> subtitle(
+    Iterable<mk.SubtitleTrack> tracks, {
+    Set<String> external = const {},
+  }) => [
     for (final track in tracks.where(isRealSubtitle))
       MediaTrack(
         id: track.id,
@@ -25,6 +29,7 @@ abstract final class TrackMapper {
         title: track.title,
         language: track.language,
         codec: track.codec,
+        external: external.contains(track.id),
       ),
   ];
 
