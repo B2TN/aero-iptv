@@ -1,7 +1,7 @@
 name: aero_iptv
 description: Client IPTV M3U et Xtream Codes pour Android TV, Fire OS et Windows.
 publish_to: none
-version: 0.3.3+31
+version: 0.3.4+32
 resolution: workspace
 
 environment:
